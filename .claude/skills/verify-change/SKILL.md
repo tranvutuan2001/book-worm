@@ -7,7 +7,7 @@ description: Run and interpret Book Worm's automated checks (convention checker,
 
 ```bash
 .claude/skills/verify-change/scripts/verify.sh              # services changed since main
-.claude/skills/verify-change/scripts/verify.sh backend      # or name them: backend, llm-server, frontend, all
+.claude/skills/verify-change/scripts/verify.sh backend      # or name them: backend, frontend, all
 .claude/skills/verify-change/scripts/verify.sh --base HEAD  # uncommitted changes only
 ```
 
@@ -35,15 +35,13 @@ edit to the checker. If a rule is wrong for a real case, tell the user.
 The script does not run `api_test/`, because those tests mock nothing and need a loaded model. Run them when
 the change touches an endpoint or the path to the model:
 
-1. Have llm-server running with the real model. The `run-app` skill explains how and when to start it.
+1. Have oMLX running with the real model. The `run-app` skill explains how and when to start it.
 2. For the backend, start a disposable copy and point the tests at it:
 
    ```bash
    python3 .claude/skills/run-app/scripts/app_stack.py up --model real --no-frontend
    cd backend && BACKEND_URL=<backend> pipenv run pytest api_test -q
    ```
-
-   For llm-server, run `pipenv run pytest api_test -q` in `llm-server/`.
 3. Stop the copy.
 
 The stand-in model does not count here. If the real one cannot run, report these tests as not run, and never

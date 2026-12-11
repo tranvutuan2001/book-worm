@@ -11,7 +11,6 @@ import { z } from 'zod';
 
 // The frontend uses Next.js rewrites (see next.config.ts) to proxy requests:
 //   /api/*  -> backend service
-//   /llm/*  -> llm-server service
 // This keeps the browser code using relative paths only, so no URL is baked
 // into the browser bundle at build time.
 const API_BASE_URL = 'http://localhost:8000';

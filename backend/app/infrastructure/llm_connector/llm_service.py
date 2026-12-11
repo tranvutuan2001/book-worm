@@ -1,8 +1,8 @@
 """
-LLM inference service — powered by a remote Multi-Provider LLM Server.
+LLM inference service — powered by oMLX running locally.
 
 This module provides a unified interface for chat completions (with tool-calling)
-and text embeddings by communicating with an external LLM server.
+and text embeddings by communicating with oMLX via its OpenAI-compatible API.
 """
 
 import logging
@@ -57,7 +57,7 @@ class LLMService:
         """
         # 1. Initialize Pydantic AI Model with the Langfuse-instrumented client
         model = OpenAIModel(
-            model_name="",  # The remote server handles the actual model
+            model_name=app_setting.chat_model,
             provider=OpenAIProvider(openai_client=self._client)
         )
 
@@ -108,14 +108,14 @@ class LLMService:
 
         Args:
             text: The text to embed.
-            model: Optional model name (handled natively by the OpenAI SDK)
+            model: Optional model name (defaults to configured embedding model)
 
         Returns:
             A list of floats representing the embedding vector.
         """
         response = await self._client.embeddings.create(
             input=text,
-            model=model or "",
+            model=model or app_setting.embedding_model,
             name="",
             metadata={},
             **kwargs

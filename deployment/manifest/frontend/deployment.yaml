@@ -27,12 +27,10 @@ spec:
             - name: PORT
               value: "3000"
             # Server-side env vars used by Next.js rewrites (next.config.ts) to proxy
-            # /api/* and /llm/* to the respective in-cluster services.
+            # /api/* to the backend service.
             # These are NOT exposed to the browser.
             - name: BACKEND_URL
               value: "http://backend:8000"
-            - name: LLM_SERVER_URL
-              value: "http://llm-server:8000"
           resources:
             requests:
               cpu: "250m"

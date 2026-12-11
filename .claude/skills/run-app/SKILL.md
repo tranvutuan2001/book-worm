@@ -25,7 +25,7 @@ page will still talk to your copy's backend and not to theirs.
 
 | | `--model stub` (default) | `--model real` |
 |---|---|---|
-| Is | A stand-in that quotes the best-matching sentence | The llm-server already running on port 8001 |
+| Is | A stand-in that quotes the best-matching sentence | oMLX running on localhost:7001 |
 | Shows | Whether the app works, and what it does when the model is slow or down | Whether the answers are any good, and how long they take |
 | Cannot show | Answer quality, wording or language | Failure on demand |
 
@@ -38,8 +38,7 @@ python3 $APP model <stack> down        # every request fails
 python3 $APP model <stack> normal
 ```
 
-If the real model is needed and llm-server is down, check that `LLM_BACKEND=mlx` in `llm-server/.env`,
-then run `pipenv run python main.py` in `llm-server/` in the background. Loading takes time and many
+If the real model is needed and oMLX is not running, start oMLX on port 7001. Loading takes time and many
 gigabytes of memory, so start it once, and stop it when you are done if you were the one who started it.
 
 ## Sample documents

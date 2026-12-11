@@ -1,6 +1,6 @@
 ---
 name: python-slice
-description: Step-by-step recipe for adding or changing Python behaviour in Book Worm's backend or llm-server through the four layers (domain, services, infrastructure, API), tests first. Use when writing a service, command, Protocol, provider or adapter, route, DTO or mapper, or when unsure where Python code belongs.
+description: Step-by-step recipe for adding or changing Python behaviour in Book Worm's backend through the four layers (domain, services, infrastructure, API), tests first. Use when writing a service, command, Protocol, provider or adapter, route, DTO or mapper, or when unsure where Python code belongs.
 ---
 
 # Build a Python slice
@@ -31,19 +31,19 @@ A change to existing behaviour enters at the layer it affects. Do not add empty 
 
 ## Where files go
 
-The services name their folders differently. Follow the one you are in.
+The backend names its folders. Follow the structure below.
 
-| | `backend/app/` | `llm-server/app/` |
-|---|---|---|
-| Entities | `domain/entity/` | `domain/entities/` |
-| Value objects | `domain/value_object/` | `domain/value_objects/` |
-| Enums | `domain/enum/` | `domain/value_objects/` |
-| Protocols | `domain/protocol/` (create it if missing) | `domain/protocols/` |
-| Exceptions | `util/exceptions.py`, subclass `BookWormError` | `domain/exceptions/` |
-| Commands | `services/commands/` | `services/commands/` |
-| Adapters | `infrastructure/<capability>/` | `infrastructure/<vendor>_provider/` |
-| Settings | `config/app_setting.py` | `settings.py` and `.env.example` |
-| Route modules | `api/route/<topic>.py` | `api/route/<topic>_route.py` |
+| | `backend/app/` |
+|---|---|
+| Entities | `domain/entity/` |
+| Value objects | `domain/value_object/` |
+| Enums | `domain/enum/` |
+| Protocols | `domain/protocol/` (create it if missing) |
+| Exceptions | `util/exceptions.py`, subclass `BookWormError` |
+| Commands | `services/commands/` |
+| Adapters | `infrastructure/<capability>/` |
+| Settings | `config/app_setting.py` |
+| Route modules | `api/route/<topic>.py` |
 
 Unit tests go in a `unit_test/` folder beside the module, as `test_<module>.py`. Keep test file names
 unique within a service, because pytest rejects two with the same name in folders without `__init__.py`.

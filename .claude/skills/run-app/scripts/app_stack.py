@@ -30,7 +30,7 @@ HERE = Path(__file__).resolve().parent
 PREFIX = "bookworm-stack-"
 # Nested, so that a file name like "../../x.pdf" that escapes the library still lands inside the stack.
 LIBRARY = Path("storage/1/2/3")
-REAL_MODEL = "http://localhost:8001"
+REAL_MODEL = "http://localhost:7001"
 STALE_AFTER_SECONDS = 3 * 60 * 60
 
 

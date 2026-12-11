@@ -54,8 +54,10 @@ class AppSetting(BaseSettings):
     suffix_chapter_summaries: str = "_chapter_summaries.json"
     suffix_chapter_embeddings: str = "_chapter_summary_embeddings.json"
 
-    # --- Provider Configuration (llm-server only) ---
-    llm_server_url: str = "http://localhost:8001/v1"
+    # --- Provider Configuration ---
+    llm_server_url: str = "http://localhost:7001/v1"
+    chat_model: str = "Qwen4-35B-A3B-MLX-4bit"
+    embedding_model: str = "Qwen3-Embedding-0.6B-4bit-DWQ"
 
     # --- Computed Properties ---
     @property

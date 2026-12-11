@@ -7,10 +7,8 @@ this machine answers questions about it.
 |---|---|---|---|
 | `frontend/` | UI | Next.js 16 App Router, React 19, TypeScript, Tailwind 4, Zod | 3001 |
 | `backend/` | Document analysis, retrieval, Q&A | Python 3.13, FastAPI, dependency-injector, Pydantic | 8000 |
-| `llm-server/` | OpenAI-compatible model serving (`/v1`) | Python 3.13, FastAPI, MLX or OpenAI | 8001 |
 
-Calls go one way: frontend → backend → llm-server. The frontend never calls llm-server, and the
-backend knows llm-server only through its `/v1` HTTP API.
+Calls go one way: frontend → backend → oMLX (localhost:7001). The frontend never calls oMLX directly.
 
 ## Who decides what
 
@@ -34,13 +32,11 @@ rest alone: no drive-by refactors.
 ## Product rules
 
 1. **Documents stay on this machine.** Document text, questions, answers, embeddings and traces go
-   only to services running locally. The OpenAI backend in llm-server is opt-in through
-   `LLM_BACKEND`; never select it, or fall back to it, unless the user asks. `llm-server/.env.example`
-   still selects `openai`, so set `LLM_BACKEND=mlx` when creating a new `.env`.
+   only to services running locally.
 2. **Answers come from the document.** An answer is grounded in retrieved passages and says which
    part it used. When the document does not contain the answer, the product says so.
-3. **User data is not test data.** `backend/0_data`, `backend/pdf` and `llm-server/models` hold real
-   documents and downloaded models. Never delete, rewrite or commit them.
+3. **User data is not test data.** `backend/0_data` and `backend/pdf` hold real documents.
+   Never delete, rewrite or commit them.
 
 ## Working here
 

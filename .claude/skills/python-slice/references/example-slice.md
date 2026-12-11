@@ -238,7 +238,7 @@ app.include_router(reading_guide_router)
 ## API test
 
 ```python
-# api_test/test_reading_guide.py (needs the backend and llm-server running)
+# api_test/test_reading_guide.py (needs the backend and oMLX running)
 import os
 
 import httpx
