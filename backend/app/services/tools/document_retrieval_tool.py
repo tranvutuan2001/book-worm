@@ -71,15 +71,12 @@ async def get_the_most_relevant_chunks(ctx: RunContext[None], question: str, doc
         vectors = np.array(chunk_embeddings, dtype="float32")
 
         index = faiss.IndexFlatL2(dimension)
-        index.add(n=vectors.shape[0], x=vectors)
+        index.add(vectors)
 
         query_vec = np.array(
             [await _get_llm_service().embed_text(text=question)], dtype="float32"
         )
-        n_queries = query_vec.shape[0]
-        distances = np.empty((n_queries, app_setting.top_k_chunks), dtype="float32")
-        raw_indices = np.empty((n_queries, app_setting.top_k_chunks), dtype="int64")
-        index.search(n=n_queries, x=query_vec, k=app_setting.top_k_chunks, distances=distances, labels=raw_indices)
+        distances, raw_indices = index.search(query_vec, app_setting.top_k_chunks)
 
         all_chunks = _all_chunks(document_name)
         result = [all_chunks[i] for i in raw_indices[0] if i < len(all_chunks)]
