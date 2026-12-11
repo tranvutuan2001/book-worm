@@ -139,6 +139,7 @@ xgrammar = "*"
 uvicorn = {extras = ["standard"], version = "*"}
 pytest-asyncio = "*"
 pydantic-ai-slim = {extras = ["openai"], version = "*"}
+graphifyy = "*"
 
 [dev-packages]
 

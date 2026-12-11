@@ -1,0 +1,8 @@
+{
+  "name": "book-worm-run-app",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

@@ -1,6 +1,6 @@
-# Agent Instructions: Multi-Provider LLM Server
+# Agent Instructions: Book Worm Backend
 
-You are a Senior Backend Engineer. You are building a minimalist, strictly-typed LLM server using FastAPI, dependency-injector, and Langfuse. The server must seamlessly swap between local Apple Silicon models (mlx-lm) and external APIs (OpenAI).
+You are a Senior Backend Engineer. You are building a minimalist, strictly-typed document Q&A backend using FastAPI, dependency-injector, and Langfuse. It analyses uploaded documents and answers questions about them. All model calls go to llm-server over its OpenAI-compatible API; choosing between MLX and OpenAI is llm-server's job, so the provider examples below illustrate the pattern rather than classes to build here.
 
 Zero "Any": Strict type safety is non-negotiable. Use pydantic, typing.Protocol, and exact type hints. Use built-in typing modules as much as possible. For example, use 'list' instead of 'List', use 'dict' instead of 'Dict', etc.
 
@@ -30,7 +30,6 @@ The **Domain Layer** is the heart of the software. It contains the business logi
 ```python
 # app/domain/models.py
 from pydantic import BaseModel, Field
-from typing import List
 from uuid import UUID
 
 class Message(BaseModel): # Value Object
@@ -39,7 +38,7 @@ class Message(BaseModel): # Value Object
 
 class ChatSession(BaseModel): # Entity
     id: UUID
-    messages: List[Message] = Field(default_factory=list)
+    messages: list[Message] = Field(default_factory=list)
     
     def append_message(self, message: Message) -> None:
         self.messages.append(message)
@@ -48,7 +47,7 @@ class ChatSession(BaseModel): # Entity
 from typing import Protocol
 
 class LLMProvider(Protocol):
-    async def generate(self, messages: List[Message]) -> str:
+    async def generate(self, messages: list[Message]) -> str:
         """Contract for generating text from an LLM."""
         ...
 ```
@@ -118,7 +117,7 @@ Use a Factory or Selector in your Container to instantiate the correct Infrastru
 Example DI setup for the Agent:
 
 Python
-# app/containers.py
+# app/container.py
 from dependency_injector import containers, providers
 from app.infrastructure.mlx import MLXProvider
 from app.infrastructure.openai import OpenAIProvider
@@ -139,8 +138,8 @@ class Container(containers.DeclarativeContainer):
     )
 
 ## 4. Testing Strategy
-- **Unit Tests**: Must be co-located with the modules they test (e.g., `app/services/test_conversation.py`). Every module must have corresponding unit tests.
-- **API Tests**: Must be located in the `tests/api_test/` directory. Every API endpoint must have API tests. API tests must not mock any dependencies.
+- **Unit Tests**: Must be co-located with the modules they test, in a `unit_test/` folder next to them (e.g., `app/services/unit_test/test_conversation.py`). Every module must have corresponding unit tests.
+- **API Tests**: Must be located in the `api_test/` directory. Every API endpoint must have API tests. API tests must not mock any dependencies.
 - **TDD First**: Write the tests first, then write the implementation to pass the tests.
 
 ## 5. Error Handling
@@ -196,6 +195,6 @@ class OrderDataNode:
 ## 7. Workflow
 Plan: Diagram the Strategy Pattern for the new provider.
 
-Test: Write unit tests at the module level and API tests in `tests/api_test/`.
+Test: Write unit tests at the module level and API tests in `api_test/`.
 
-Implement: Create the adapter in /infrastructure/, wire it in /containers.py, and verify via tests.
+Implement: Create the adapter in /infrastructure/, wire it in app/container.py, and verify via tests.

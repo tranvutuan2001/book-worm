@@ -32,7 +32,6 @@ The **Domain Layer** is the heart of the software. It contains the business logi
 ```python
 # app/domain/models.py
 from pydantic import BaseModel, Field
-from typing import List
 from uuid import UUID
 
 class Message(BaseModel): # Value Object
@@ -41,7 +40,7 @@ class Message(BaseModel): # Value Object
 
 class ChatSession(BaseModel): # Entity
     id: UUID
-    messages: List[Message] = Field(default_factory=list)
+    messages: list[Message] = Field(default_factory=list)
     
     def append_message(self, message: Message) -> None:
         self.messages.append(message)
@@ -50,7 +49,7 @@ class ChatSession(BaseModel): # Entity
 from typing import Protocol
 
 class LLMProvider(Protocol):
-    async def generate(self, messages: List[Message], max_tokens: int) -> str:
+    async def generate(self, messages: list[Message], max_tokens: int) -> str:
         """Contract for generating text from an LLM."""
         ...
 ```
@@ -120,7 +119,7 @@ Use a Factory or Selector in your Container to instantiate the correct Infrastru
 Example DI setup for the Agent:
 
 Python
-# app/containers.py
+# app/container.py
 from dependency_injector import containers, providers
 from app.infrastructure.mlx import MLXProvider
 from app.infrastructure.openai import OpenAIProvider
@@ -141,8 +140,8 @@ class Container(containers.DeclarativeContainer):
     )
 
 ## 4. Testing Strategy
-- **Unit Tests**: Must be co-located with the modules they test (e.g., `app/services/test_conversation.py`). Every module must have corresponding unit tests.
-- **API Tests**: Must be located in the `tests/api_test/` directory. Every API endpoint must have API tests. API tests must not mock any dependencies.
+- **Unit Tests**: Must be co-located with the modules they test, in a `unit_test/` folder next to them (e.g., `app/services/unit_test/test_conversation.py`). Every module must have corresponding unit tests.
+- **API Tests**: Must be located in the `api_test/` directory. Every API endpoint must have API tests. API tests must not mock any dependencies.
 - **TDD First**: Write the tests first, then write the implementation to pass the tests.
 
 ## 5. Error Handling
@@ -198,6 +197,6 @@ class OrderDataNode:
 ## 7. Workflow
 Plan: Diagram the Strategy Pattern for the new provider.
 
-Test: Write unit tests at the module level and API tests in `tests/api_test/`.
+Test: Write unit tests at the module level and API tests in `api_test/`.
 
-Implement: Create the adapter in /infrastructure/, wire it in /containers.py, and verify via tests.
+Implement: Create the adapter in /infrastructure/, wire it in app/container.py, and verify via tests.
