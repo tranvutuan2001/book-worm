@@ -10,7 +10,7 @@ starts a separate copy on spare ports whose files disappear when it stops.
 
 ```bash
 APP=.claude/skills/run-app/scripts/app_stack.py
-python3 $APP up                        # prints stack, backend, frontend, documents, library, browser_helper
+python3 $APP up                        # prints stack, backend, frontend, documents, library
 python3 $APP up --no-frontend          # API only
 python3 $APP logs <stack> [backend|frontend|model]
 python3 $APP down <stack>              # always, also after a failure
@@ -56,25 +56,46 @@ can only come from the document.
 
 ## Use the browser
 
-Write a script in the stack's folder and run it with `node`. It opens the installed Chrome.
+Drive the browser through the playwright MCP server. It runs a Chromium instance and exposes tools for
+navigation, interaction, screenshots, console output and network requests.
+
+**Before you start, set up request interception.** The frontend hardcodes `http://localhost:8000` as its
+backend address. The MCP server has no dedicated URL-rewrite tool, so use `browser_run_code_unsafe` to
+redirect requests to your disposable backend and block requests to other machines. Pass this function to the
+tool, replacing `<frontend>` and `<backend>` with the stack's URLs:
 
 ```js
-import { openApp } from '<browser_helper>';
-
-const app = await openApp('<stack>', { path: '/', width: 1280, height: 800 });
-const { page } = app;                                   // a Playwright page
-await page.locator('input[type=file]').first().setInputFiles(`${app.documents}/harbour-guide.pdf`);
-await app.shot('uploaded');                             // saves and prints a screenshot path
-await app.close();                                      // prints console errors and failed or blocked requests
+async (page) => {
+  await page.route('**/*', (route) => {
+    const url = route.request().url();
+    const { origin, protocol } = new URL(url);
+    if (!protocol.startsWith('http') || origin === '<frontend>') return route.continue();
+    if (origin === 'http://localhost:8000') return route.continue({ url: url.replace('http://localhost:8000', '<backend>') });
+    return route.abort();
+  });
+}
 ```
 
-- Open the screenshots with the Read tool. A script that passes does not mean the page looks right.
-- Find elements the way a person would: `getByRole`, `getByLabel`, `getByText`. If that is impossible,
-  a screen reader user cannot find them either.
-- Wait for something to appear, not for a fixed time.
-- `blockedRequests` lists attempts to reach another machine. The app should make none.
-- `app.savePrint('name')` saves what the page last sent to the print dialog as a PDF. Downloads work through
-  Playwright's `page.waitForEvent('download')`.
+This keeps the page talking to your copy's backend and not to the user's real one.
+
+**Then operate the app:**
+
+- `browser_navigate` to open the stack's frontend URL.
+- `browser_snapshot` to see the accessibility tree. Find elements the way a person would: look for roles,
+  labels and text. If you cannot find an element, a screen reader user cannot find it either.
+- `browser_click`, `browser_type`, `browser_file_upload`, etc. to interact.
+- `browser_wait_for` to wait for something to appear, not for a fixed time.
+- `browser_take_screenshot` to capture the page. Open the screenshots with the Read tool. A script that
+  passes does not mean the page looks right.
+- `browser_console_messages` and `browser_network_requests` to see what happened behind the scenes. The app
+  should make no requests to other machines.
+
+**What the MCP server cannot do:**
+
+- Operate the native print dialog. The helper's `savePrint` captured what the page sent to the print dialog
+  as a PDF. The MCP server has no equivalent.
+- Wait for a download to complete. Use `browser_network_requests` to see the download request, but you cannot
+  wait for it.
 
 ## Use the API
 

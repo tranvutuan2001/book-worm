@@ -196,8 +196,6 @@ def up(args: argparse.Namespace) -> None:
 
         frontend_url = args.frontend_url
         if not args.no_frontend:
-            if not (HERE / "node_modules" / "playwright-core").exists():
-                subprocess.run(["npm", "ci", "--silent", "--no-audit", "--no-fund"], cwd=HERE, check=True)
             if not frontend_url:
                 port = free_port()
                 frontend_url = f"http://localhost:{port}"
@@ -219,7 +217,6 @@ def up(args: argparse.Namespace) -> None:
     print(json.dumps({
         "stack": str(stack.directory), "backend": backend_url, "frontend": frontend_url, "model": args.model,
         "documents": str(stack.directory / "documents"), "library": str(stack.directory / LIBRARY / "data"),
-        "browser_helper": str(HERE / "browser.mjs"),
     }, indent=2))
 
 

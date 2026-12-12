@@ -41,7 +41,7 @@ a screenshot at each step and look at it.
 | Reload, back button, two tabs, switching documents in the middle of an answer | Nothing lost without warning, nothing mixed up |
 | Keyboard only | Everything reachable, and you can see where you are |
 | A phone-sized window (375 × 812) | Nothing cut off, hidden or overlapping |
-| The report printed by `close()` | No errors, no requests to other machines |
+| The console and network output | No errors, no requests to other machines |
 
 ## API
 
