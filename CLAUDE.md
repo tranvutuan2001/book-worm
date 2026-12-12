@@ -16,7 +16,8 @@ Calls go one way: frontend → backend → oMLX (localhost:7001). The frontend n
 |---|---|---|
 | `product-manager` agent | What the product does for its users: features, changes, known issues | `docs/PRODUCT.md` |
 | `architect` agent | How the suite is structured: responsibilities, contracts, data, decisions | `docs/ARCHITECTURE.md` |
-| `python-engineer`, `frontend-engineer` agents | How a planned step is implemented | |
+| `python-engineer`, `frontend-engineer` agents | How a planned story is implemented | |
+| `code-reviewer` agent | Whether a story's code does what the story says, and only that, by reading its diff. Never edits | |
 | `experience-reviewer` agent | Whether it works for a user, by using the browser UI and the APIs. Never reads code | |
 
 Each document has one owner. Ask the owning agent to change it instead of editing it yourself. The one
@@ -40,8 +41,9 @@ rest alone: no drive-by refactors.
 
 ## Working here
 
-- Build features with the `implement-feature` skill. It covers defining, designing, building, review, the
-  product record and the commit.
+- Build features with the `implement-feature` skill. It covers defining and designing the feature, splitting
+  it into stories, building, reviewing and committing each story, integration, user review and the product
+  record.
 - To run or try the app, use the `run-app` skill. It starts a disposable copy with temporary storage.
 - `.claude/skills/verify-change/scripts/verify.sh` runs the checks for the services you changed.
   Work is not finished until it passes.

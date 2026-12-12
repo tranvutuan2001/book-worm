@@ -58,7 +58,8 @@ skill), and look at the screenshots. Merge duplicates from the two surfaces, the
 
 ## 5. Fix and look again
 
-When reviewing as part of `implement-feature`, hand confirmed problems to the engineer as steps, result and
+When reviewing as part of `implement-feature`, each confirmed problem becomes a fix story there, which is
+code-reviewed and committed like the others. Hand it to the engineer as steps, result and
 expectation. Every fixed Blocker gets an automated test that failed before the fix. Then run `verify-change`
 again and send the same reviewer back to check the fixes and the main journey.
 
