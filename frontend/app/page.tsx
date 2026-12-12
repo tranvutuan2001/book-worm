@@ -6,7 +6,8 @@ import ChatInput from '@/components/ChatInput';
 import ChatHeader from '@/components/ChatHeader';
 import DocumentUpload from '@/components/DocumentUpload';
 import DocumentList from '@/components/DocumentList';
-import { Conversation, Message } from '@/lib/schemas';
+import PDFViewer from '@/components/PDFViewer';
+import { Conversation, Message, Citation } from '@/lib/schemas';
 import { sendMessage } from '@/lib/api';
 
 export default function Home() {
@@ -17,6 +18,7 @@ export default function Home() {
   const [showSidebar, setShowSidebar] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [citations, setCitations] = useState<Citation[]>([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -59,6 +61,9 @@ export default function Home() {
       // Update conversation ID from response
       setConversationId(response.conversation_id);
 
+      // Store citations from the response
+      setCitations(response.citations);
+
       const assistantMessage: Message = {
         id: `msg-${response.timestamp}`,
         role: 'assistant',
@@ -97,7 +102,15 @@ export default function Home() {
   };
 
   const handleDocumentSelect = (documentName: string) => {
-    setSelectedDocument(documentName === selectedDocument ? null : documentName);
+    const newDocument = documentName === selectedDocument ? null : documentName;
+    setSelectedDocument(newDocument);
+
+    // Clear chat when switching documents
+    if (newDocument !== selectedDocument) {
+      setMessages([]);
+      setConversationId(undefined);
+      setCitations([]);
+    }
   };
 
   return (
@@ -167,12 +180,12 @@ export default function Home() {
       
       {/* Main content area */}
       <div className="flex-1 flex flex-col min-w-0">
-        <ChatHeader 
+        <ChatHeader
           onToggleSidebar={() => setShowSidebar(!showSidebar)}
           selectedDocument={selectedDocument}
         />
-      
-        {/* Main content with chat */}
+
+        {/* Two-pane layout: Chat on left, PDF viewer on right */}
         <div className="flex-1 flex overflow-hidden">
           {/* Chat Area */}
           <div className="flex-1 flex flex-col min-w-0">
@@ -206,7 +219,15 @@ export default function Home() {
                 ) : (
                   <div className="space-y-4">
                     {messages.map((message) => (
-                      <MessageBubble key={message.id} message={message} />
+                      <MessageBubble
+                        key={message.id}
+                        message={message}
+                        citations={citations}
+                        onCitationClick={(citation) => {
+                          // Jump to the cited page in the PDF viewer
+                          window.location.hash = `page=${citation.page}`;
+                        }}
+                      />
                     ))}
                     {isLoading && (
                       <div className="flex justify-start mb-4">
@@ -231,11 +252,16 @@ export default function Home() {
               </div>
             </main>
 
-            <ChatInput 
-              onSendMessage={handleSendMessage} 
-              disabled={isLoading} 
+            <ChatInput
+              onSendMessage={handleSendMessage}
+              disabled={isLoading}
               selectedDocument={selectedDocument}
             />
+          </div>
+
+          {/* PDF Viewer Area */}
+          <div className="w-1/2 border-l border-gray-200 hidden lg:block">
+            <PDFViewer documentName={selectedDocument} />
           </div>
         </div>
       </div>

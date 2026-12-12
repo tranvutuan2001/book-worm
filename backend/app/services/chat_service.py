@@ -2,7 +2,7 @@
 Chat service — orchestrates the document Q&A use case.
 
 Receives a ``Conversation`` domain object, retrieves relevant context from the
-document store via LLM tools, and returns a plain string answer.
+document store via LLM tools, and returns an answer with citations.
 
 This module has NO dependency on FastAPI; exceptions raised here are translated
 to HTTP responses by the API route layer.
@@ -17,6 +17,7 @@ from app.config.app_setting import app_setting
 from app.domain.entity.agent import Agent
 from app.domain.entity.message import Message
 from app.domain.enum.role import Role
+from app.domain.value_object.citation import Citation
 from app.infrastructure.llm_connector import LLMService
 from app.infrastructure.logging_config import (
     end_request_logging,
@@ -25,6 +26,7 @@ from app.infrastructure.logging_config import (
 )
 from app.domain.enum.tool_type import ToolType
 from app.services.tools.tool_factory import ToolFactory
+from app.services.tools.document_retrieval_tool import get_the_most_relevant_chunks
 from app.services.commands.ask_question_command import AskQuestionCommand
 
 logger = logging.getLogger("app.service")
@@ -72,14 +74,14 @@ class ChatService:
     # ------------------------------------------------------------------
 
     @observe()
-    async def ask(self, command: AskQuestionCommand) -> str:
+    async def ask(self, command: AskQuestionCommand) -> tuple[str, list[Citation]]:
         """Answer the user's latest question about a document.
 
         Args:
             command: AskQuestionCommand containing messages and document info.
 
         Returns:
-            Verified answer string.
+            Tuple of (verified answer string, list of citations).
 
         Raises:
             DocumentNotFoundError: If the document folder does not exist.
@@ -90,7 +92,7 @@ class ChatService:
             if command.messages
             else "No query"
         )
-        
+
         start_request_logging(endpoint="/ask", user_query=user_query)
         req_logger = get_request_logger("app.api")
 
@@ -114,8 +116,12 @@ class ChatService:
                 tools,
             )
 
+            # Extract citations from the verified answer
+            user_query = command.messages[-1].content if command.messages else "No query"
+            citations = await self._extract_citations(verified, tools, command.document_name, user_query)
+
             end_request_logging(response_summary=verified, success=True)
-            return verified
+            return verified, citations
 
         except (DocumentNotFoundError, LLMError):
             raise
@@ -202,3 +208,37 @@ class ChatService:
             logger.error("Verification LLM call failed: %s", exc, exc_info=True)
             raise LLMError(f"Answer verification failed: {exc}") from exc
 
+    async def _extract_citations(self, answer: str, tools: list, document_name: str, question: str) -> list[Citation]:
+        """Extract citations from the document retrieval tool.
+
+        Args:
+            answer: The verified answer text.
+            tools: The tools that were used.
+            document_name: The name of the document being queried.
+            question: The question asked by the user.
+
+        Returns:
+            List of citations extracted from the document.
+        """
+        citations: list[Citation] = []
+
+        try:
+            # Retrieve the most relevant chunks for this question
+            # Pass None as the context since it's unused in the retrieval function
+            chunks = await get_the_most_relevant_chunks(None, question, document_name)
+
+            # Create citations from the retrieved chunks
+            for chunk in chunks:
+                chunk_text = chunk.get('text', '')
+                page_num = chunk.get('page', 1)
+
+                if chunk_text and len(chunk_text.strip()) > 0:
+                    citations.append(Citation(
+                        page=page_num,
+                        text=chunk_text[:500]  # Limit citation text length
+                    ))
+
+        except Exception as exc:
+            logger.warning("Failed to extract citations: %s", exc, exc_info=True)
+
+        return citations

@@ -1,9 +1,10 @@
 """Document management routes (upload, listing, and PDF summarization)."""
 
 import logging
-
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from dependency_injector.wiring import Provide, inject
 
 from app.api.dto.document_info import DocumentInfo
@@ -130,5 +131,50 @@ async def list_documents(
     except Exception as exc:
         logger.error(
             "Unhandled error in /documents: %s", exc, exc_info=True
+        )
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@router.get(
+    "/documents/{document_name}/file",
+    summary="Get the original PDF file",
+    description=(
+        "Return the original PDF file for an uploaded document."
+    ),
+)
+async def get_document_file(document_name: str):
+    logger.info("GET /documents/%s/file", document_name)
+    try:
+        from app.config.app_setting import app_setting
+
+        # Validate document name ( prevent path traversal, etc.)
+        safe_name = Path(document_name).stem.lower()
+        safe_chars = set("abcdefghijklmnopqrstuvwxyz0123456789_-")
+        if not safe_name or not set(safe_name).issubset(safe_chars):
+            raise HTTPException(status_code=400, detail="Invalid document name")
+
+        # Check if file exists in the data storage directory structure
+        # Documents are stored as: data_storage_path/document_name/document_name.pdf
+        pdf_path = app_setting.data_storage_path / safe_name / f"{safe_name}.pdf"
+        if not pdf_path.exists():
+            raise HTTPException(
+                status_code=404,
+                detail=f"Document '{safe_name}' not found",
+            )
+
+        return FileResponse(
+            path=pdf_path,
+            media_type="application/pdf",
+            filename=f"{safe_name}.pdf",
+        )
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(
+            "Unhandled error in /documents/%s/file: %s",
+            document_name,
+            exc,
+            exc_info=True,
         )
         raise HTTPException(status_code=500, detail="Internal server error")

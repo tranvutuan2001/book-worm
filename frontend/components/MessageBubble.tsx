@@ -1,12 +1,14 @@
-import { Message } from '@/lib/schemas';
+import { Message, Citation } from '@/lib/schemas';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 interface MessageBubbleProps {
   message: Message;
+  citations?: Citation[];
+  onCitationClick?: (citation: Citation) => void;
 }
 
-export default function MessageBubble({ message }: MessageBubbleProps) {
+export default function MessageBubble({ message, citations = [], onCitationClick }: MessageBubbleProps) {
   const isUser = message.role === 'user';
 
   return (
@@ -117,6 +119,40 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
             minute: '2-digit',
           })}
         </span>
+
+        {/* Citation chips */}
+        {citations.length > 0 && (
+          <div className="mt-2 pt-2 border-t border-purple-200">
+            <p className="text-xs font-medium mb-2 opacity-70">
+              Citations from document:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {citations.map((citation, index) => (
+                <button
+                  key={index}
+                  onClick={() => onCitationClick?.(citation)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-purple-100 hover:bg-purple-200 text-purple-800 rounded-full transition-colors border border-purple-300"
+                  title={`Go to page ${citation.page}`}
+                >
+                  <svg
+                    className="w-3 h-3"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"
+                    />
+                  </svg>
+                  Page {citation.page}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

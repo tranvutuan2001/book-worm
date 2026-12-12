@@ -5,7 +5,7 @@ this machine answers questions about it.
 
 | Service | Role | Stack | Local port |
 |---|---|---|---|
-| `frontend/` | UI | Next.js 16 App Router, React 19, TypeScript, Tailwind 4, Zod | 3001 |
+| `frontend/` | UI | Next.js 16 App Router, React 19, TypeScript, Tailwind 4, Zod | 3000 |
 | `backend/` | Document analysis, retrieval, Q&A | Python 3.13, FastAPI, dependency-injector, Pydantic | 8000 |
 
 Calls go one way: frontend → backend → oMLX (localhost:7001). The frontend never calls oMLX directly.

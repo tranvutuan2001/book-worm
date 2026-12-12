@@ -1,13 +1,18 @@
-import { 
-  Conversation, 
-  AskResponse, 
-  AskResponseSchema, 
-  DocumentsResponse, 
-  DocumentsResponseSchema, 
-  UploadResponse, 
+import {
+  Conversation,
+  AskResponse,
+  AskResponseSchema,
+  DocumentsResponse,
+  DocumentsResponseSchema,
+  UploadResponse,
   UploadResponseSchema,
 } from '@/lib/schemas';
 import { z } from 'zod';
+
+// PDF viewer URL helper
+export function getPDFUrl(documentName: string): string {
+  return `${API_BASE_URL}/documents/${encodeURIComponent(documentName)}/file`;
+}
 
 // The frontend uses Next.js rewrites (see next.config.ts) to proxy requests:
 //   /api/*  -> backend service

@@ -36,11 +36,12 @@ async def ask(
     logger.info("POST /ask — document: %s", payload.document_name)
     try:
         command = ChatMapper.map_to_ask_command(payload)
-        answer = await service.ask(command)
+        answer, citations = await service.ask(command)
         return AskResponse(
             message=answer,
             conversation_id=payload.id,
             timestamp=payload.timestamp,
+            citations=citations,
         )
     except DocumentNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))

@@ -53,20 +53,43 @@ def _chunk_embeddings(document_name: str) -> List[List[float]]:
     return _load_json(path, "Chunk embeddings")  # type: ignore[return-value]
 
 
-def _all_chunks(document_name: str) -> List[str]:
+def _all_chunks(document_name: str) -> list[dict]:
+    """Load all chunks for a document, returning a list of dicts with 'text' and 'page' keys.
+
+    Handles both the new format (list of dicts) and the old format (list of strings) for backward compatibility.
+    """
     path = app_setting.data_storage_path / document_name / f"{document_name}{app_setting.suffix_chunks}"
-    return _load_json(path, "Chunks")  # type: ignore[return-value]
+    data = _load_json(path, "Chunks")  # type: ignore[assignment]
+
+    # Handle backward compatibility: old format is list[str], new format is list[dict]
+    if isinstance(data, list) and len(data) > 0:
+        if isinstance(data[0], str):
+            # Old format: convert to new format with page=1 as default
+            return [{"text": chunk, "page": 1} for chunk in data]
+        elif isinstance(data[0], dict):
+            # New format: return as-is
+            return data
+        else:
+            # Unknown format, return empty list
+            return []
+
+    return []
 
 
 # ---------------------------------------------------------------------------
 # Tools (plain functions — registered with pydantic_ai.Agent)
 # ---------------------------------------------------------------------------
 
-async def get_the_most_relevant_chunks(ctx: RunContext[None], question: str, document_name: str) -> List[str]:
+async def get_the_most_relevant_chunks(ctx: RunContext[None], question: str, document_name: str) -> list[dict]:
     """Retrieve the most relevant text passages from the document based on
-    the input question. Returns a list of relevant text chunks."""
+    the input question. Returns a list of dicts with 'text' and 'page' keys."""
     try:
         chunk_embeddings = _chunk_embeddings(document_name)
+
+        if not chunk_embeddings:
+            logger.warning("No chunk embeddings found for document '%s'", document_name)
+            return []
+
         dimension = len(chunk_embeddings[0])
         vectors = np.array(chunk_embeddings, dtype="float32")
 

@@ -172,21 +172,18 @@ class DocumentAnalysisService:
             pages = self._extract_pages(command.pdf_path)
             logger.info("Extracted %d pages from '%s'", len(pages), command.document_name)
 
-            chunks = _recursive_split(
-                "".join(pages),
-                app_setting.document_chunk_size,
-                app_setting.document_chunk_overlap
-            )
-            logger.info("Split into %d chunks", len(chunks))
+            # Build chunks with page information
+            chunks_with_pages = self._build_chunks_with_pages(pages)
+            logger.info("Split into %d chunks", len(chunks_with_pages))
 
             out_dir = app_setting.data_storage_path / command.document_name
 
-            await self._process_chunks(chunks, command.document_name, out_dir)
+            await self._process_chunks(chunks_with_pages, command.document_name, out_dir)
             section_summaries = await self._process_sections(
-                chunks, command.document_name, out_dir
+                chunks_with_pages, command.document_name, out_dir
             )
             await self._process_chapters(
-                chunks, command.document_name, out_dir, section_summaries
+                chunks_with_pages, command.document_name, out_dir, section_summaries
             )
 
             logger.info("Pre-analysis completed: %s", command.document_name)
@@ -198,17 +195,37 @@ class DocumentAnalysisService:
                 f"Unexpected error during pre-analysis of '{command.document_name}': {exc}"
             ) from exc
 
+    def _build_chunks_with_pages(self, pages: list[tuple[int, str]]) -> list[dict]:
+        """Build chunks with page information from extracted pages.
+
+        Each chunk is stored as a dict with 'text' and 'page' keys.
+        """
+        chunks: list[dict] = []
+
+        for page_num, page_text in pages:
+            page_chunks = _recursive_split(
+                page_text,
+                app_setting.document_chunk_size,
+                app_setting.document_chunk_overlap
+            )
+            for chunk_text in page_chunks:
+                chunks.append({"text": chunk_text, "page": page_num})
+
+        return chunks
+
     # ------------------------------------------------------------------
     # Pipeline stages
     # ------------------------------------------------------------------
 
     @observe()
     async def _process_chunks(
-        self, chunks: list[str], doc_name: str, out_dir: Path
+        self, chunks: list[dict], doc_name: str, out_dir: Path
     ) -> None:
         logger.info("[chunks] Writing %d chunks…", len(chunks))
         write_json_file(chunks, str(out_dir / f"{doc_name}{app_setting.suffix_chunks}"))
-        embeddings = await self._embed_texts(chunks, label="chunk")
+        # Extract text from chunks for embedding
+        chunk_texts = [c["text"] for c in chunks]
+        embeddings = await self._embed_texts(chunk_texts, label="chunk")
         write_json_file(
             embeddings, str(out_dir / f"{doc_name}{app_setting.suffix_chunk_embeddings}")
         )
@@ -216,10 +233,12 @@ class DocumentAnalysisService:
 
     @observe()
     async def _process_sections(
-        self, chunks: list[str], doc_name: str, out_dir: Path
+        self, chunks: list[dict], doc_name: str, out_dir: Path
     ) -> list[str]:
         logger.info("[sections] Building section summaries…")
-        summaries = await self._build_section_summaries(chunks)
+        # Extract text from chunks for summarization
+        chunk_texts = [c["text"] for c in chunks]
+        summaries = await self._build_section_summaries(chunk_texts)
         write_json_file(
             summaries, str(out_dir / f"{doc_name}{app_setting.suffix_section_summaries}")
         )
@@ -233,15 +252,17 @@ class DocumentAnalysisService:
     @observe()
     async def _process_chapters(
         self,
-        chunks: list[str],
+        chunks: list[dict],
         doc_name: str,
         out_dir: Path,
         section_summaries: list[str] | None,
     ) -> None:
         logger.info("[chapters] Building chapter summaries…")
+        # Extract text from chunks for summarization
+        chunk_texts = [c["text"] for c in chunks]
         if section_summaries is None:
             section_summaries = await self._load_or_build_sections(
-                chunks, doc_name, out_dir
+                chunk_texts, doc_name, out_dir
             )
 
         chapter_summaries = await self._build_chapter_summaries(section_summaries)
@@ -259,15 +280,16 @@ class DocumentAnalysisService:
     # Text extraction
     # ------------------------------------------------------------------
 
-    def _extract_pages(self, pdf_path: str) -> list[str]:
-        pages: list[str] = []
+    def _extract_pages(self, pdf_path: str) -> list[tuple[int, str]]:
+        """Extract text from each page, returning a list of (page_number, text) tuples."""
+        pages: list[tuple[int, str]] = []
         try:
             with pdfplumber.open(pdf_path) as pdf:
                 for i, page in enumerate(pdf.pages):
                     try:
                         text = page.extract_text()
                         if text:
-                            pages.append(text)
+                            pages.append((i + 1, text))  # 1-indexed page numbers
                     except Exception as exc:
                         logger.warning("Skipping page %d: %s", i + 1, exc, exc_info=True)
         except FileNotFoundError:
@@ -387,7 +409,7 @@ class DocumentAnalysisService:
     # ------------------------------------------------------------------
 
     async def _load_or_build_sections(
-        self, chunks: list[str], doc_name: str, out_dir: Path
+        self, chunks: list[dict], doc_name: str, out_dir: Path
     ) -> list[str]:
         section_file = out_dir / f"{doc_name}{app_setting.suffix_section_summaries}"
         if section_file.exists():

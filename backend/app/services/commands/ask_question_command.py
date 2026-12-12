@@ -1,5 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from app.domain.entity.message import Message
+from app.domain.value_object.citation import Citation
 
 @dataclass(frozen=True)
 class AskQuestionCommand:
@@ -8,3 +9,4 @@ class AskQuestionCommand:
     messages: list[Message]
     conversation_id: str
     timestamp: int
+    citations: list[Citation] = field(default_factory=list)

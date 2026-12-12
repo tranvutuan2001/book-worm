@@ -14,11 +14,18 @@ export const ConversationSchema = z.object({
   document_name: z.string().nullable().optional(),
 });
 
+// Citation schema
+export const CitationSchema = z.object({
+  page: z.number(),
+  text: z.string(),
+});
+
 // Ask endpoint response
 export const AskResponseSchema = z.object({
   message: z.string(),
   conversation_id: z.string(),
   timestamp: z.number(),
+  citations: z.array(CitationSchema),
 });
 
 // Document status enum
@@ -46,6 +53,7 @@ export const DocumentsResponseSchema = z.object({
 export type Message = z.infer<typeof MessageSchema>;
 export type Conversation = z.infer<typeof ConversationSchema>;
 export type AskResponse = z.infer<typeof AskResponseSchema>;
+export type Citation = z.infer<typeof CitationSchema>;
 export type DocumentStatus = z.infer<typeof DocumentStatusSchema>;
 export type UploadResponse = z.infer<typeof UploadResponseSchema>;
 export type DocumentInfo = z.infer<typeof DocumentInfoSchema>;

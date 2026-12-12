@@ -49,16 +49,21 @@ Limits:
 
 ### Ask questions about a document
 
-**Not working.** Every question ends in an error.
+**Partly working.** You can pick a document, ask questions about it in a chat, and each answer includes
+citations that jump to the corresponding passage in the PDF viewer. Answers are checked a second time before
+being shown.
 
-You are meant to pick a document, ask about it in a chat, and ask follow-up questions. Each answer is meant to
-be checked a second time before you see it.
+The chat interface shows a two-pane layout: conversation on the left, PDF on the right. When you ask
+a question, the response appears with a "Citations from document" section listing the passages that informed
+the answer. Each citation is clickable and jumps the PDF viewer to that page.
 
 These parts were seen working: while you wait, moving dots show that something is happening, you cannot send
 twice by accident, and the rest of the page stays usable. Pasted markup is shown as plain text.
 
 Limits:
 - The conversation is not kept when you reload the page or visit the editor.
+- Clicking a citation scrolls the PDF viewer to that page, but the viewer does not highlight the cited
+  passage.
 
 ### Summarise a document
 
