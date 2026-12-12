@@ -166,6 +166,7 @@ async def get_document_file(document_name: str):
             path=pdf_path,
             media_type="application/pdf",
             filename=f"{safe_name}.pdf",
+            content_disposition_type="inline",
         )
 
     except HTTPException:
