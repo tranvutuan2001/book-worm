@@ -24,12 +24,12 @@ Run `verify-change` first. There is no point in trying something whose checks fa
 | Changed | Review |
 |---|---|
 | `frontend/` only | Browser |
-| `backend/` or `llm-server/`, not visible in the UI | API |
+| `backend/`, not visible in the UI | API |
 | Anything the UI shows or sends | Browser and API |
 | Prompts, retrieval or model settings | Both, with the real model, plus the measurements from `document-qa` |
 | Nothing a user could notice | No review needed. Say so and stop. |
 
-Use the stand-in model unless the answers themselves are in question. The real one needs llm-server running.
+Use the stand-in model unless the answers themselves are in question. The real one needs oMLX running on localhost:7001.
 
 ## 3. Brief the reviewers
 

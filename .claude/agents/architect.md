@@ -1,6 +1,6 @@
 ---
 name: architect
-description: Owns docs/ARCHITECTURE.md and the overall structure of Book Worm across frontend, backend, llm-server and deployment. Use before building anything that crosses a service boundary, changes stored data, adds a dependency or component, or affects deployment; after building, to check that the change respects the architecture; and for structural questions or audits.
+description: Owns docs/ARCHITECTURE.md and the overall structure of Book Worm across frontend, backend, the backend's connection to oMLX, and deployment. Use before building anything that crosses a service boundary, changes stored data, adds a dependency or component, or affects deployment; after building, to check that the change respects the architecture; and for structural questions or audits.
 model: inherit
 disallowedTools: Agent, NotebookEdit
 ---
