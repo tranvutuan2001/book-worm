@@ -7,7 +7,7 @@ import ChatHeader from '@/components/ChatHeader';
 import DocumentUpload from '@/components/DocumentUpload';
 import DocumentList from '@/components/DocumentList';
 import PDFViewer from '@/components/PDFViewer';
-import { Conversation, Message } from '@/lib/schemas';
+import { Conversation, Message, Citation } from '@/lib/schemas';
 import { sendMessage } from '@/lib/api';
 
 export default function Home() {
@@ -18,7 +18,7 @@ export default function Home() {
   const [showSidebar, setShowSidebar] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [selectedCitation, setSelectedCitation] = useState<{ page: number; text: string } | null>(null);
+  const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -103,10 +103,11 @@ export default function Home() {
     const newDocument = documentName === selectedDocument ? null : documentName;
     setSelectedDocument(newDocument);
 
-    // Clear chat when switching documents
+    // Clear chat and citation when switching documents
     if (newDocument !== selectedDocument) {
       setMessages([]);
       setConversationId(undefined);
+      setSelectedCitation(null);
     }
   };
 
@@ -259,8 +260,9 @@ export default function Home() {
           <div className="w-1/2 border-l border-gray-200 hidden lg:block">
             <PDFViewer
               documentName={selectedDocument}
-              highlightText={selectedCitation?.text}
+              highlightCitation={selectedCitation}
               targetPage={selectedCitation?.page}
+              selectionId={selectedCitation ? Date.now() : undefined}
             />
           </div>
         </div>

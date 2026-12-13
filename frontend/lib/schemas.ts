@@ -60,5 +60,9 @@ export type UploadResponse = z.infer<typeof UploadResponseSchema>;
 export type DocumentInfo = z.infer<typeof DocumentInfoSchema>;
 export type DocumentsResponse = z.infer<typeof DocumentsResponseSchema>;
 
-// ── PDF Document schema ───────────────────────────────────────────────────────
-export * from './pdf-document-schema';
+// ── PDF URL helper ───────────────────────────────────────────────────────────
+const API_BASE_URL = 'http://localhost:8000';
+
+export function getPDFUrl(documentName: string): string {
+  return `${API_BASE_URL}/documents/${encodeURIComponent(documentName)}/file`;
+}

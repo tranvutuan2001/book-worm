@@ -3,21 +3,22 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { Citation, getPDFUrl } from '@/lib/schemas';
 
-// Set up the worker
 if (typeof window !== 'undefined') {
   GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href;
 }
 
 interface PDFViewerProps {
   documentName: string | null;
-  highlightText?: string | null;
+  highlightCitation?: Citation | null;
   targetPage?: number | null;
+  selectionId?: number;
 }
 
 interface TextPosition {
-  x: number;
-  y: number;
+  left: number;
+  top: number;
   width: number;
   height: number;
 }
@@ -25,10 +26,74 @@ interface TextPosition {
 interface PageProps {
   pageNumber: number;
   pdf: PDFDocumentProxy;
-  highlightText?: string | null;
+  highlightCitation?: Citation | null;
+  isTargetPage: boolean;
 }
 
-function PDFPage({ pageNumber, pdf, highlightText }: PageProps) {
+/**
+ * Convert the cited text into a list of on-page boxes, one per text item
+ * that overlaps the cited passage.
+ */
+function computeTextPositions(
+  textItems: Array<{ str: string; transform: Array<unknown>; width: number; height: number }>,
+  pageWidth: number,
+  pageHeight: number,
+  citationText: string
+): TextPosition[] {
+  const itemSpans: Array<{ start: number; end: number; index: number }> = [];
+
+  let pageText = '';
+  for (let i = 0; i < textItems.length; i++) {
+    const str = textItems[i].str;
+    if (str.length === 0) continue;
+
+    const start = pageText.length;
+    pageText += str;
+    const end = pageText.length;
+
+    itemSpans.push({ start, end, index: i });
+    pageText += ' ';
+  }
+
+  const normalizedCitation = citationText.replace(/\s+/g, ' ').trim();
+  if (normalizedCitation.length === 0) return [];
+
+  const matchStart = pageText
+    .toLowerCase()
+    .indexOf(normalizedCitation.toLowerCase());
+  if (matchStart === -1) return [];
+  const matchEnd = matchStart + normalizedCitation.length;
+
+  const matchedIndices = new Set<number>();
+  for (const span of itemSpans) {
+    if (span.end <= matchStart || span.start >= matchEnd) continue;
+    matchedIndices.add(span.index);
+  }
+
+  const positions: TextPosition[] = [];
+
+  for (let i = 0; i < textItems.length; i++) {
+    if (!matchedIndices.has(i)) continue;
+
+    const item = textItems[i];
+    const [a, , , d, e, f] = item.transform as unknown as number[];
+    const fontHeight = Math.hypot(a, d);
+
+    const left = (e / pageWidth) * 100;
+    const top = ((pageHeight - f) / pageHeight) * 100;
+
+    positions.push({
+      left,
+      top,
+      width: item.width,
+      height: item.height || fontHeight,
+    });
+  }
+
+  return positions;
+}
+
+function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage }: PageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [rendered, setRendered] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,36 +124,20 @@ function PDFPage({ pageNumber, pdf, highlightText }: PageProps) {
           setRendered(true);
         }
 
-        // Get text positions for highlighting
-        if (highlightText) {
+        if (highlightCitation && isTargetPage) {
           const textContent = await page.getTextContent();
-          const positions: TextPosition[] = [];
-
-          // Split the highlight text into words for matching
-          const highlightWords = highlightText.toLowerCase().split(/\s+/).filter(w => w.length > 2);
-
-          for (const item of textContent.items) {
-            if ('str' in item && item.str) {
-              const itemText = item.str.toLowerCase();
-
-              // Check if this text item contains any of the highlight words
-              const hasMatch = highlightWords.some(word => itemText.includes(word));
-
-              if (hasMatch) {
-                // Store the position of this text
-                const transform = item.transform;
-                positions.push({
-                  x: transform[4], // x position
-                  y: transform[5], // y position
-                  width: item.width || 0,
-                  height: item.height || 20,
-                });
-              }
-            }
-          }
-
+          const positions = computeTextPositions(
+            textContent.items as Array<{ str: string; transform: Array<unknown>; width: number; height: number }>,
+            viewport.width,
+            viewport.height,
+            highlightCitation.text
+          );
           if (!cancelled) {
             setTextPositions(positions);
+          }
+        } else {
+          if (!cancelled) {
+            setTextPositions([]);
           }
         }
       } catch (err) {
@@ -103,7 +152,7 @@ function PDFPage({ pageNumber, pdf, highlightText }: PageProps) {
     return () => {
       cancelled = true;
     };
-  }, [pdf, pageNumber, highlightText]);
+  }, [pdf, pageNumber, highlightCitation, isTargetPage]);
 
   if (error) {
     return (
@@ -128,15 +177,15 @@ function PDFPage({ pageNumber, pdf, highlightText }: PageProps) {
         className="w-full h-auto"
         aria-label={`Page ${pageNumber}`}
       />
-      {highlightText && textPositions.length > 0 && (
+      {textPositions.length > 0 && (
         <div className="absolute inset-0 pointer-events-none">
           {textPositions.map((pos, index) => (
             <div
               key={index}
-              className="absolute bg-yellow-300/50"
+              className="absolute bg-purple-300/50"
               style={{
-                left: `${pos.x}px`,
-                top: `${pos.y}px`,
+                left: `${pos.left}%`,
+                top: `${pos.top}%`,
                 width: `${pos.width}px`,
                 height: `${pos.height}px`,
               }}
@@ -148,7 +197,7 @@ function PDFPage({ pageNumber, pdf, highlightText }: PageProps) {
   );
 }
 
-export default function PDFViewer({ documentName, highlightText, targetPage }: PDFViewerProps) {
+export default function PDFViewer({ documentName, highlightCitation, targetPage, selectionId }: PDFViewerProps) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -157,7 +206,6 @@ export default function PDFViewer({ documentName, highlightText, targetPage }: P
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
-  // Load the PDF
   useEffect(() => {
     if (!documentName) {
       setPdf(null);
@@ -171,8 +219,7 @@ export default function PDFViewer({ documentName, highlightText, targetPage }: P
 
     const loadPDF = async () => {
       try {
-        const url = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/documents/${encodeURIComponent(documentName)}/file`;
-
+        const url = getPDFUrl(documentName);
         const loadingTask = getDocument({ url });
         const pdfDoc = await loadingTask.promise;
 
@@ -188,9 +235,12 @@ export default function PDFViewer({ documentName, highlightText, targetPage }: P
     };
 
     loadPDF();
+
+    return () => {
+      // Cleanup handled by the component lifecycle
+    };
   }, [documentName]);
 
-  // Scroll to target page when it changes
   useEffect(() => {
     if (!targetPage || !scrollContainerRef.current) return;
 
@@ -198,18 +248,33 @@ export default function PDFViewer({ documentName, highlightText, targetPage }: P
     if (pageElement) {
       pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, [targetPage]);
+  }, [targetPage, selectionId]);
 
-  // Track current page as user scrolls
   const handleScroll = useCallback(() => {
     if (!scrollContainerRef.current || !pdf) return;
 
     const container = scrollContainerRef.current;
     const scrollTop = container.scrollTop;
-    const pageHeight = container.scrollHeight / totalPages;
-    const page = Math.floor(scrollTop / pageHeight) + 1;
 
-    setCurrentPage(Math.max(1, Math.min(page, totalPages)));
+    let closestPage = 1;
+    let closestDistance = Infinity;
+
+    for (let i = 1; i <= totalPages; i++) {
+      const pageElement = pageRefs.current[i];
+      if (!pageElement) continue;
+
+      const rect = pageElement.getBoundingClientRect();
+      const pageMiddle = rect.top + rect.height / 2;
+      const scrollMiddle = scrollTop + container.clientHeight / 2;
+      const distance = Math.abs(pageMiddle - scrollMiddle);
+
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closestPage = i;
+      }
+    }
+
+    setCurrentPage(closestPage);
   }, [pdf, totalPages]);
 
   useEffect(() => {
@@ -293,7 +358,6 @@ export default function PDFViewer({ documentName, highlightText, targetPage }: P
 
   return (
     <div className="flex flex-col h-full bg-gray-100">
-      {/* Header */}
       <div className="flex items-center justify-between px-4 py-2 bg-white border-b border-gray-200">
         <div className="flex items-center gap-2">
           <svg
@@ -319,7 +383,6 @@ export default function PDFViewer({ documentName, highlightText, targetPage }: P
         </div>
       </div>
 
-      {/* PDF viewer area */}
       <div
         ref={scrollContainerRef}
         className="flex-1 overflow-y-auto"
@@ -336,7 +399,8 @@ export default function PDFViewer({ documentName, highlightText, targetPage }: P
               <PDFPage
                 pageNumber={pageNum}
                 pdf={pdf}
-                highlightText={highlightText}
+                highlightCitation={highlightCitation}
+                isTargetPage={targetPage === pageNum}
               />
             </div>
           ))}
