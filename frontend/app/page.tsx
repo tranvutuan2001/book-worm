@@ -18,7 +18,8 @@ export default function Home() {
   const [showSidebar, setShowSidebar] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [citations, setCitations] = useState<Citation[]>([]);
+  const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
+  const [selectionId, setSelectionId] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -61,14 +62,12 @@ export default function Home() {
       // Update conversation ID from response
       setConversationId(response.conversation_id);
 
-      // Store citations from the response
-      setCitations(response.citations);
-
       const assistantMessage: Message = {
         id: `msg-${response.timestamp}`,
         role: 'assistant',
         content: response.message,
         timestamp: response.timestamp,
+        citations: response.citations,
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
@@ -105,11 +104,11 @@ export default function Home() {
     const newDocument = documentName === selectedDocument ? null : documentName;
     setSelectedDocument(newDocument);
 
-    // Clear chat when switching documents
+    // Clear chat and citation when switching documents
     if (newDocument !== selectedDocument) {
       setMessages([]);
       setConversationId(undefined);
-      setCitations([]);
+      setSelectedCitation(null);
     }
   };
 
@@ -222,10 +221,9 @@ export default function Home() {
                       <MessageBubble
                         key={message.id}
                         message={message}
-                        citations={citations}
                         onCitationClick={(citation) => {
-                          // Jump to the cited page in the PDF viewer
-                          window.location.hash = `page=${citation.page}`;
+                          setSelectionId((id) => id + 1);
+                          setSelectedCitation(citation);
                         }}
                       />
                     ))}
@@ -261,7 +259,12 @@ export default function Home() {
 
           {/* PDF Viewer Area */}
           <div className="w-1/2 border-l border-gray-200 hidden lg:block">
-            <PDFViewer documentName={selectedDocument} />
+            <PDFViewer
+              documentName={selectedDocument}
+              highlightCitation={selectedCitation}
+              targetPage={selectedCitation?.page}
+              selectionId={selectedCitation ? selectionId : undefined}
+            />
           </div>
         </div>
       </div>
