@@ -19,6 +19,7 @@ export default function Home() {
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
+  const [selectionId, setSelectionId] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -221,7 +222,7 @@ export default function Home() {
                         key={message.id}
                         message={message}
                         onCitationClick={(citation) => {
-                          // Set the selected citation to scroll and highlight
+                          setSelectionId((id) => id + 1);
                           setSelectedCitation(citation);
                         }}
                       />
@@ -262,7 +263,7 @@ export default function Home() {
               documentName={selectedDocument}
               highlightCitation={selectedCitation}
               targetPage={selectedCitation?.page}
-              selectionId={selectedCitation ? Date.now() : undefined}
+              selectionId={selectedCitation ? selectionId : undefined}
             />
           </div>
         </div>

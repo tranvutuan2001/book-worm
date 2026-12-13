@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { Citation, getPDFUrl } from '@/lib/schemas';
+import type { PDFDocumentProxy, PDFDocumentLoadingTask } from 'pdfjs-dist';
+import { Citation } from '@/lib/schemas';
+import { getPDFUrl } from '@/lib/api';
 
 if (typeof window !== 'undefined') {
   GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href;
@@ -30,16 +31,26 @@ interface PageProps {
   isTargetPage: boolean;
 }
 
+const FALLBACK_ASCENT = 0.8;
+
 /**
  * Convert the cited text into a list of on-page boxes, one per text item
  * that overlaps the cited passage.
+ *
+ * pdf.js reports each text item's position in PDF user space: origin at the
+ * page's bottom-left, y increasing upward, units in points. The page transform
+ * below converts that to the CSS coordinate system, where the origin is the
+ * page's top-left and y increases downward.
  */
 function computeTextPositions(
-  textItems: Array<{ str: string; transform: Array<unknown>; width: number; height: number }>,
-  pageWidth: number,
-  pageHeight: number,
+  textItems: Array<{ str: string; transform: number[]; width: number; height: number }>,
+  rawDims: { pageWidth: number; pageHeight: number; pageX: number; pageY: number },
   citationText: string
 ): TextPosition[] {
+  const { pageWidth, pageHeight, pageX, pageY } = rawDims;
+
+  // Build the page text as one string, tracking which item each character came
+  // from, so a match can be mapped back to the items it covers.
   const itemSpans: Array<{ start: number; end: number; index: number }> = [];
 
   let pageText = '';
@@ -64,6 +75,8 @@ function computeTextPositions(
   if (matchStart === -1) return [];
   const matchEnd = matchStart + normalizedCitation.length;
 
+  // The cited text can cover several text items, so collect every item that
+  // overlaps the matched range.
   const matchedIndices = new Set<number>();
   for (const span of itemSpans) {
     if (span.end <= matchStart || span.start >= matchEnd) continue;
@@ -72,21 +85,31 @@ function computeTextPositions(
 
   const positions: TextPosition[] = [];
 
-  for (let i = 0; i < textItems.length; i++) {
+  for (const [i, item] of textItems.entries()) {
     if (!matchedIndices.has(i)) continue;
 
-    const item = textItems[i];
-    const [a, , , d, e, f] = item.transform as unknown as number[];
-    const fontHeight = Math.hypot(a, d);
+    const [a, b, c, d, e, f] = item.transform;
 
-    const left = (e / pageWidth) * 100;
-    const top = ((pageHeight - f) / pageHeight) * 100;
+    // Compose the page transform with the item's transform, matching pdf.js.
+    // pageTransform = [1, 0, 0, -1, -pageX, pageY + pageHeight]
+    const tx = [
+      a,
+      -b,
+      c,
+      -d,
+      e - pageX,
+      pageY + pageHeight - f,
+    ];
+
+    const fontHeight = Math.hypot(tx[2], tx[3]);
+    const left = tx[4];
+    const top = tx[5] - fontHeight * FALLBACK_ASCENT;
 
     positions.push({
-      left,
-      top,
-      width: item.width,
-      height: item.height || fontHeight,
+      left: (100 * left) / pageWidth,
+      top: (100 * top) / pageHeight,
+      width: (100 * item.width) / pageWidth,
+      height: (100 * (item.height || fontHeight)) / pageHeight,
     });
   }
 
@@ -95,6 +118,7 @@ function computeTextPositions(
 
 function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage }: PageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [textPositions, setTextPositions] = useState<TextPosition[]>([]);
@@ -126,10 +150,18 @@ function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage }: PageProps
 
         if (highlightCitation && isTargetPage) {
           const textContent = await page.getTextContent();
+          // The viewBox is the page's visible region in points. The raw dimensions
+          // derived from it are what pdf.js's own TextLayer divides by, so the
+          // highlight boxes line up with the rendered text at any scale.
+          const [vx0, vy0, vx1, vy1] = viewport.viewBox;
           const positions = computeTextPositions(
-            textContent.items as Array<{ str: string; transform: Array<unknown>; width: number; height: number }>,
-            viewport.width,
-            viewport.height,
+            textContent.items as Array<{ str: string; transform: number[]; width: number; height: number }>,
+            {
+              pageWidth: vx1 - vx0,
+              pageHeight: vy1 - vy0,
+              pageX: vx0,
+              pageY: vy0,
+            },
             highlightCitation.text
           );
           if (!cancelled) {
@@ -147,10 +179,23 @@ function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage }: PageProps
       }
     };
 
-    renderPage();
+    // Only render the page when it comes into view, so a long document opens quickly.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          renderPage();
+        }
+      },
+      { threshold: 0 }
+    );
+
+    if (containerRef.current) {
+      observer.observe(containerRef.current);
+    }
 
     return () => {
       cancelled = true;
+      observer.disconnect();
     };
   }, [pdf, pageNumber, highlightCitation, isTargetPage]);
 
@@ -171,7 +216,7 @@ function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage }: PageProps
   }
 
   return (
-    <div className="relative">
+    <div className="relative" ref={containerRef}>
       <canvas
         ref={canvasRef}
         className="w-full h-auto"
@@ -205,9 +250,14 @@ export default function PDFViewer({ documentName, highlightCitation, targetPage,
   const [totalPages, setTotalPages] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const loadingTaskRef = useRef<PDFDocumentLoadingTask | null>(null);
 
   useEffect(() => {
     if (!documentName) {
+      if (loadingTaskRef.current) {
+        loadingTaskRef.current.destroy();
+        loadingTaskRef.current = null;
+      }
       setPdf(null);
       setError(null);
       setLoading(false);
@@ -221,6 +271,13 @@ export default function PDFViewer({ documentName, highlightCitation, targetPage,
       try {
         const url = getPDFUrl(documentName);
         const loadingTask = getDocument({ url });
+
+        // Destroy the old loading task before setting the new one.
+        if (loadingTaskRef.current) {
+          loadingTaskRef.current.destroy();
+        }
+
+        loadingTaskRef.current = loadingTask;
         const pdfDoc = await loadingTask.promise;
 
         setPdf(pdfDoc);
@@ -237,7 +294,10 @@ export default function PDFViewer({ documentName, highlightCitation, targetPage,
     loadPDF();
 
     return () => {
-      // Cleanup handled by the component lifecycle
+      if (loadingTaskRef.current) {
+        loadingTaskRef.current.destroy();
+        loadingTaskRef.current = null;
+      }
     };
   }, [documentName]);
 

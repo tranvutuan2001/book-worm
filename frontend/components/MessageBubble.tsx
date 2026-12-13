@@ -1,10 +1,10 @@
-import { Message } from '@/lib/schemas';
+import { Citation, Message } from '@/lib/schemas';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 interface MessageBubbleProps {
   message: Message;
-  onCitationClick?: (citation: { page: number; text: string }) => void;
+  onCitationClick?: (citation: Citation) => void;
 }
 
 export default function MessageBubble({ message, onCitationClick }: MessageBubbleProps) {
