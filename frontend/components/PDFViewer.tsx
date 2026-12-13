@@ -29,6 +29,7 @@ interface PageProps {
   pdf: PDFDocumentProxy;
   highlightCitation?: Citation | null;
   isTargetPage: boolean;
+  selectionId?: number;
 }
 
 const FALLBACK_ASCENT = 0.8;
@@ -116,7 +117,7 @@ function computeTextPositions(
   return positions;
 }
 
-function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage }: PageProps) {
+function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage, selectionId }: PageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState(false);
@@ -197,7 +198,7 @@ function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage }: PageProps
       cancelled = true;
       observer.disconnect();
     };
-  }, [pdf, pageNumber, highlightCitation, isTargetPage]);
+  }, [pdf, pageNumber, highlightCitation, isTargetPage, selectionId]);
 
   if (error) {
     return (
@@ -231,8 +232,8 @@ function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage }: PageProps
               style={{
                 left: `${pos.left}%`,
                 top: `${pos.top}%`,
-                width: `${pos.width}px`,
-                height: `${pos.height}px`,
+                width: `${pos.width}%`,
+                height: `${pos.height}%`,
               }}
             />
           ))}
@@ -461,6 +462,7 @@ export default function PDFViewer({ documentName, highlightCitation, targetPage,
                 pdf={pdf}
                 highlightCitation={highlightCitation}
                 isTargetPage={targetPage === pageNum}
+                selectionId={selectionId}
               />
             </div>
           ))}
