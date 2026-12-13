@@ -1,15 +1,15 @@
-import { Message, Citation } from '@/lib/schemas';
+import { Message } from '@/lib/schemas';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 interface MessageBubbleProps {
   message: Message;
-  citations?: Citation[];
-  onCitationClick?: (citation: Citation) => void;
+  onCitationClick?: (citation: { page: number; text: string }) => void;
 }
 
-export default function MessageBubble({ message, citations = [], onCitationClick }: MessageBubbleProps) {
+export default function MessageBubble({ message, onCitationClick }: MessageBubbleProps) {
   const isUser = message.role === 'user';
+  const citations = message.citations || [];
 
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-4`}>

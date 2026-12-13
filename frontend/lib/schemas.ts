@@ -1,10 +1,17 @@
 import { z } from 'zod';
 
+// Citation schema
+export const CitationSchema = z.object({
+  page: z.number(),
+  text: z.string(),
+});
+
 export const MessageSchema = z.object({
   id: z.string(),
   role: z.enum(['user', 'assistant', 'system']),
   content: z.string(),
   timestamp: z.number(),
+  citations: z.array(CitationSchema).optional(),
 });
 
 export const ConversationSchema = z.object({
@@ -12,12 +19,6 @@ export const ConversationSchema = z.object({
   message_list: z.array(MessageSchema),
   timestamp: z.number(),
   document_name: z.string().nullable().optional(),
-});
-
-// Citation schema
-export const CitationSchema = z.object({
-  page: z.number(),
-  text: z.string(),
 });
 
 // Ask endpoint response
