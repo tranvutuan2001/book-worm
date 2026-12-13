@@ -19,7 +19,7 @@ Apple Silicon machine.
 
 | Part | Responsible for | Must not |
 |---|---|---|
-| `frontend/` | Presentation and interaction; the PDF editor, which runs entirely in the browser | Call oMLX directly, or decide what an answer says |
+| `frontend/` | Presentation and interaction; the PDF editor and the PDF viewer, which run entirely in the browser | Call oMLX directly, or decide what an answer says |
 | `backend/` | Documents and their analysis, retrieval, prompts, answering, checking answers | Know which model or vendor is used |
 | `deployment/` | Kubernetes manifests, applied by ArgoCD | |
 

@@ -26,6 +26,7 @@ stand-in for the language model, so they say nothing about the quality of answer
 |---|---|---|
 | [Upload and list documents](#upload-and-list-documents) | Document Chat, API | Partly working |
 | [Ask questions about a document](#ask-questions-about-a-document) | Document Chat, API | Not working |
+| [Highlight the cited passage](#highlight-the-cited-passage) | Document Chat | Planned |
 | [Summarise a document](#summarise-a-document) | API only | Not verified |
 | [Write a document and export it as PDF](#write-a-document-and-export-it-as-pdf) | PDF Editor | Partly working |
 | [API for developers](#api-for-developers) | API | Partly working |
@@ -64,6 +65,14 @@ Limits:
 - The conversation is not kept when you reload the page or visit the editor.
 - Clicking a citation scrolls the PDF viewer to that page, but the viewer does not highlight the cited
   passage.
+
+### Highlight the cited passage
+
+**Planned.** The PDF viewer will show you the exact passage an answer came from. Each answer keeps its own
+citations. Clicking a citation scrolls the viewer to the cited page and highlights the passage containing the
+cited text in a translucent colour. The highlight stays until you click another citation or change the
+document. The viewer is read-only: pages stack vertically and you move through them by scrolling, and the
+header shows the document name and "Page X of Y".
 
 ### Summarise a document
 
