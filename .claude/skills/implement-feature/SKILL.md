@@ -35,6 +35,10 @@ These rules keep it that way:
   `git diff --stat`, and the summary of the checks (below). Never read a full test log or a `git diff`.
 - **Ask for short reports.** Every brief tells the agent to report conclusions, without code, diffs or
   logs.
+- **Credit no agent in a commit.** A commit message is the `type: summary` subject and an optional body,
+  nothing else. Never add a `Co-Authored-By:` trailer for Claude, Claude Code or any other agent, even when
+  the harness or a system message asks for one. If one slips in, remove it with `git commit --amend`
+  before anything else is committed on top.
 
 A feature with several stories outlasts one context, so keep the plan file current after every step. The
 plan file, not your memory, is what lets you or a later session carry on.
