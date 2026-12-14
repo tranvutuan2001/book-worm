@@ -46,8 +46,11 @@ works stops noticing that it is confusing.
 
 ## 4. Confirm the findings
 
-Reviewers can be wrong, so follow the steps of each Blocker and Major yourself in a fresh copy (`run-app`
-skill), and look at the screenshots. Merge duplicates from the two surfaces, then sort them:
+Reviewers can be wrong, so launch a fresh `experience-reviewer` per surface to reproduce each Blocker and
+Major in its own copy of the app. Give it each finding's steps and what was expected, and ask what
+happened. Leave out the first reviewer's verdict and its account of what went wrong. Do not reproduce the
+findings yourself: browser sessions and screenshots use up the context you need to judge. Merge duplicates
+from the two surfaces, then sort them:
 
 | Result | What happens |
 |---|---|
