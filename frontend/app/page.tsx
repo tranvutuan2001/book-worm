@@ -10,6 +10,16 @@ import PDFViewer from '@/components/PDFViewer';
 import { Conversation, Message, Citation } from '@/lib/schemas';
 import { sendMessage } from '@/lib/api';
 
+// Message ids must be unique because they are used as React keys. Date.now()
+// alone is not enough: two messages created in the same millisecond (the user
+// message and the assistant reply, whose id the backend derives from the
+// request timestamp it echoes back) would collide. A module-level counter
+// guarantees uniqueness for the lifetime of the page.
+let messageCounter = 0;
+function nextMessageId(): string {
+  return `msg-${Date.now()}-${++messageCounter}`;
+}
+
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -33,7 +43,7 @@ export default function Home() {
   const handleSendMessage = async (content: string) => {
     // Add user message
     const userMessage: Message = {
-      id: `msg-${Date.now()}`,
+      id: nextMessageId(),
       role: 'user',
       content,
       timestamp: Date.now(),
@@ -63,7 +73,7 @@ export default function Home() {
       setConversationId(response.conversation_id);
 
       const assistantMessage: Message = {
-        id: `msg-${response.timestamp}`,
+        id: nextMessageId(),
         role: 'assistant',
         content: response.message,
         timestamp: response.timestamp,
@@ -76,7 +86,7 @@ export default function Home() {
       
       // Add error message
       const errorMessage: Message = {
-        id: `msg-${Date.now()}-error`,
+        id: nextMessageId(),
         role: 'assistant',
         content: `Sorry, I encountered an error: ${error instanceof Error ? error.message : 'Unknown error'}`,
         timestamp: Date.now(),

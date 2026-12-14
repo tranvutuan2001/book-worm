@@ -30,9 +30,59 @@ interface PageProps {
   highlightCitation?: Citation | null;
   isTargetPage: boolean;
   selectionId?: number;
+  /** Width/height ratio of the page, used to reserve its space before it renders. */
+  aspectRatio: number;
 }
 
 const FALLBACK_ASCENT = 0.8;
+
+/**
+ * Find a citation match in the page text.
+ * Returns the range of characters that matched, or null if not found.
+ */
+function findCitationMatch(
+  pageText: string,
+  citationText: string
+): { start: number; end: number } | null {
+  // The cited text and the page text can differ in spacing and punctuation, for
+  // example where pdf.js splits or joins words. Compare them with only letters
+  // and digits kept, then map the match back to the page text.
+  const cleanCitation = citationText.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  const cleanPage = pageText.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+
+  if (cleanCitation.length === 0 || cleanPage.length === 0) return null;
+
+  // Search for the citation in the page text
+  const matchIndex = cleanPage.indexOf(cleanCitation);
+
+  if (matchIndex === -1) return null;
+
+  // Map the match back to the original page text to get the position
+  // We need to find where in the original page text the clean characters map to
+  let charCount = 0;
+  let start = -1;
+  let end = -1;
+
+  for (let i = 0; i < pageText.length; i++) {
+    const char = pageText[i];
+    if (/[^\p{L}\p{N}]/u.test(char)) continue; // Skip non-alphanumeric
+
+    if (charCount === matchIndex) {
+      start = i;
+    }
+
+    if (charCount < matchIndex + cleanCitation.length) {
+      charCount++;
+      if (charCount === matchIndex + cleanCitation.length) {
+        end = i + 1;
+      }
+    }
+  }
+
+  if (start === -1 || end === -1) return null;
+
+  return { start, end };
+}
 
 /**
  * Convert the cited text into a list of on-page boxes, one per text item
@@ -67,27 +117,20 @@ function computeTextPositions(
     pageText += ' ';
   }
 
-  const normalizedCitation = citationText.replace(/\s+/g, ' ').trim();
-  if (normalizedCitation.length === 0) return [];
+  const match = findCitationMatch(pageText, citationText);
+  if (!match) return [];
 
-  const matchStart = pageText
-    .toLowerCase()
-    .indexOf(normalizedCitation.toLowerCase());
-  if (matchStart === -1) return [];
-  const matchEnd = matchStart + normalizedCitation.length;
+  const { start: matchStart, end: matchEnd } = match;
 
   // The cited text can cover several text items, so collect every item that
   // overlaps the matched range.
-  const matchedIndices = new Set<number>();
-  for (const span of itemSpans) {
-    if (span.end <= matchStart || span.start >= matchEnd) continue;
-    matchedIndices.add(span.index);
-  }
-
   const positions: TextPosition[] = [];
 
-  for (const [i, item] of textItems.entries()) {
-    if (!matchedIndices.has(i)) continue;
+  for (const span of itemSpans) {
+    if (span.end <= matchStart || span.start >= matchEnd) continue;
+
+    const item = textItems[span.index];
+    if (!item) continue;
 
     const [a, b, c, d, e, f] = item.transform;
 
@@ -117,7 +160,7 @@ function computeTextPositions(
   return positions;
 }
 
-function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage, selectionId }: PageProps) {
+function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage, selectionId, aspectRatio }: PageProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [rendered, setRendered] = useState(false);
@@ -180,23 +223,32 @@ function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage, selectionId
       }
     };
 
-    // Only render the page when it comes into view, so a long document opens quickly.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          renderPage();
-        }
-      },
-      { threshold: 0 }
-    );
+    // Render the cited page at once, so its highlight shows without scrolling.
+    // Other pages render when they come into view, so a long document opens quickly.
+    if (isTargetPage) {
+      renderPage();
+    } else {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries[0]?.isIntersecting) {
+            renderPage();
+          }
+        },
+        { threshold: 0 }
+      );
 
-    if (containerRef.current) {
-      observer.observe(containerRef.current);
+      if (containerRef.current) {
+        observer.observe(containerRef.current);
+      }
+
+      return () => {
+        cancelled = true;
+        observer.disconnect();
+      };
     }
 
     return () => {
       cancelled = true;
-      observer.disconnect();
     };
   }, [pdf, pageNumber, highlightCitation, isTargetPage, selectionId]);
 
@@ -208,21 +260,18 @@ function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage, selectionId
     );
   }
 
-  if (!rendered) {
-    return (
-      <div className="flex items-center justify-center h-96 bg-gray-50">
-        <p className="text-gray-600">Loading page {pageNumber}...</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="relative" ref={containerRef}>
+    <div className="relative" ref={containerRef} style={{ aspectRatio: String(aspectRatio) }}>
       <canvas
         ref={canvasRef}
-        className="w-full h-auto"
+        className={`absolute inset-0 w-full h-full ${rendered ? '' : 'invisible'}`}
         aria-label={`Page ${pageNumber}`}
       />
+      {!rendered && (
+        <div className="absolute inset-0 flex items-center justify-center bg-gray-50">
+          <p className="text-gray-600">Loading page {pageNumber}...</p>
+        </div>
+      )}
       {textPositions.length > 0 && (
         <div className="absolute inset-0 pointer-events-none">
           {textPositions.map((pos, index) => (
@@ -243,12 +292,15 @@ function PDFPage({ pageNumber, pdf, highlightCitation, isTargetPage, selectionId
   );
 }
 
+const DEFAULT_ASPECT_RATIO = 612 / 792;
+
 export default function PDFViewer({ documentName, highlightCitation, targetPage, selectionId }: PDFViewerProps) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
+  const [pageAspectRatios, setPageAspectRatios] = useState<number[]>([]);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const loadingTaskRef = useRef<PDFDocumentLoadingTask | null>(null);
@@ -281,8 +333,16 @@ export default function PDFViewer({ documentName, highlightCitation, targetPage,
         loadingTaskRef.current = loadingTask;
         const pdfDoc = await loadingTask.promise;
 
+        const aspectRatios: number[] = [];
+        for (let i = 1; i <= pdfDoc.numPages; i++) {
+          const page = await pdfDoc.getPage(i);
+          const vp = page.getViewport({ scale: 1 });
+          aspectRatios.push(vp.width / vp.height);
+        }
+
         setPdf(pdfDoc);
         setTotalPages(pdfDoc.numPages);
+        setPageAspectRatios(aspectRatios);
         setCurrentPage(1);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load PDF');
@@ -315,7 +375,8 @@ export default function PDFViewer({ documentName, highlightCitation, targetPage,
     if (!scrollContainerRef.current || !pdf) return;
 
     const container = scrollContainerRef.current;
-    const scrollTop = container.scrollTop;
+    const containerRect = container.getBoundingClientRect();
+    const viewMiddle = containerRect.top + container.clientHeight / 2;
 
     let closestPage = 1;
     let closestDistance = Infinity;
@@ -326,8 +387,8 @@ export default function PDFViewer({ documentName, highlightCitation, targetPage,
 
       const rect = pageElement.getBoundingClientRect();
       const pageMiddle = rect.top + rect.height / 2;
-      const scrollMiddle = scrollTop + container.clientHeight / 2;
-      const distance = Math.abs(pageMiddle - scrollMiddle);
+
+      const distance = Math.abs(viewMiddle - pageMiddle);
 
       if (distance < closestDistance) {
         closestDistance = distance;
@@ -342,7 +403,7 @@ export default function PDFViewer({ documentName, highlightCitation, targetPage,
     const container = scrollContainerRef.current;
     if (!container) return;
 
-    container.addEventListener('scroll', handleScroll);
+    container.addEventListener('scroll', handleScroll, { passive: true });
     return () => container.removeEventListener('scroll', handleScroll);
   }, [handleScroll]);
 
@@ -444,11 +505,7 @@ export default function PDFViewer({ documentName, highlightCitation, targetPage,
         </div>
       </div>
 
-      <div
-        ref={scrollContainerRef}
-        className="flex-1 overflow-y-auto"
-        onScroll={handleScroll}
-      >
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
         <div className="p-4 space-y-4">
           {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
             <div
@@ -463,6 +520,7 @@ export default function PDFViewer({ documentName, highlightCitation, targetPage,
                 highlightCitation={highlightCitation}
                 isTargetPage={targetPage === pageNum}
                 selectionId={selectionId}
+                aspectRatio={pageAspectRatios[pageNum - 1] || DEFAULT_ASPECT_RATIO}
               />
             </div>
           ))}
