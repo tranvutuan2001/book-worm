@@ -172,7 +172,7 @@ for the backend. While one story is building, another that has finished can be i
 |---|---|
 | `backend/` | `python-engineer` agent |
 | `frontend/` | `frontend-engineer` agent |
-| `deployment/`, `.github/`, Dockerfiles | `general-purpose` agent, briefed like an engineer. It reads the root `CLAUDE.md` and `docs/ARCHITECTURE.md`, works only in the story's paths, does not commit, and reports as the engineers do |
+| Dockerfiles, `docker-compose.yaml` | `general-purpose` agent, briefed like an engineer. It reads the root `CLAUDE.md` and `docs/ARCHITECTURE.md`, works only in the story's paths, does not commit, and reports as the engineers do |
 
 Every story goes to an agent, even one of a few lines. Each story gets its own engineer, and that engineer
 also makes the story's fixes.

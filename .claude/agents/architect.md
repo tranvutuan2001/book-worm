@@ -45,8 +45,8 @@ Line-level style and user experience are not yours to judge.
 
 ## Audit: when asked about the whole suite
 
-Compare `docs/ARCHITECTURE.md` with the code, manifests and workflows. Correct the document where it is
-wrong, and list where reality departs from the intended structure, worst first.
+Compare `docs/ARCHITECTURE.md` with the code, Dockerfiles and `docker-compose.yaml`. Correct the document
+where it is wrong, and list where reality departs from the intended structure, worst first.
 
 ## Qualities that decide a trade-off, in order
 

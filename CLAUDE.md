@@ -51,7 +51,6 @@ rest alone: no drive-by refactors.
   ones through `npm install`. Commit the lockfile with the manifest.
 - Commit and push with the `commit-and-push` skill. Commit subjects follow `type: summary` with `feat`,
   `fix`, `refactor`, `test`, `docs` or `chore`.
-- Never push to `main` unless the user asks for that push. It publishes the Docker images, and ArgoCD
-  applies whatever `main` contains.
+- Never push to `main` unless the user asks for that push.
 - Avoid git worktrees for Python work. Virtualenvs are tied to the checkout path, and `.env` files
   and models are not in git.
