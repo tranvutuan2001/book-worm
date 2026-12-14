@@ -86,6 +86,11 @@ async def ask_stream(
     logger.info("POST /ask/stream — document: %s", payload.document_name)
 
     async def event_generator():
+        # Track whether a terminal event has been emitted. The SSE contract is that
+        # the stream is terminal after either ``done`` or ``error``; once one has been
+        # sent, no further event (especially an ``error``) may be emitted.
+        terminal_event_emitted = False
+
         try:
             command = ChatMapper.map_to_ask_command(payload)
 
@@ -99,12 +104,14 @@ async def ask_stream(
                         yield f"event: {event_type}\n"
                         yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
                     elif event_type == "done":
-                        # Send the done event
+                        # Send the done event and end the stream
+                        terminal_event_emitted = True
                         yield f"event: done\n"
                         yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
                         break
                     elif event_type == "error":
                         # Send an error event and stop
+                        terminal_event_emitted = True
                         yield f"event: error\n"
                         yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
                         break
@@ -114,10 +121,13 @@ async def ask_stream(
 
         except Exception as exc:
             logger.error("Unhandled error in /ask/stream: %s", exc, exc_info=True)
-            # Send an error event
-            error_data = {"message": "An error occurred while processing your request."}
-            yield f"event: error\n"
-            yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
+            # Only emit an error event if no terminal event has been emitted yet.
+            # This guarantees the stream stays terminal after ``done`` and never
+            # appends an ``error`` event after it.
+            if not terminal_event_emitted:
+                error_data = {"message": "An error occurred while processing your request."}
+                yield f"event: error\n"
+                yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
         event_generator(),

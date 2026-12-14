@@ -109,10 +109,17 @@ unchanged.
     `run-app` skill shows the message being written out token by token. (The frontend has no
     test runner; behaviour is verified in the browser per its CLAUDE.md.)
 
+- [x] **F1 backend**: fix the bug where both `done` AND `error` events are emitted on every stream.
+  - Covers: AC2 (stream completes successfully), AC3 (error ends the stream).
+  - The contract says the stream should be terminal after either `done` OR `error`, not both.
+  - After: S1, S2.
+  - Done when: `pytest backend/` passes and a manual test shows that only one terminal event (`done` OR `error`) is emitted, never both.
+
 ## Decisions
 
 - **2026-12-14 (initial plan rejected):** The Qwen model does not expose "reasoning" tokens separately from answer tokens — all output is the answer. A two-phase design (thought box, then answer) cannot be delivered without changing the model's prompt to separate reasoning from answer, which changes how answers are produced (Out of scope). The user confirmed: "no need to show AI reasoning, just show the message from the model as a stream." The feature now streams the model's message token by token with no separate "thinking" phase.
 - **2026-12-14 (contract simplified):** Removed the `thought` event type and thought-box UI. The contract now has three event types (`message`, `done`, `error`) instead of four. ACs reduced from seven to four, matching the user's actual goal: transparency and a better UX than a waiting indicator.
+- **2026-12-14 (F1 bug):** After `done` is emitted, the route handler breaks out of the loop, but an exception in cleanup or later code can cause the except block to emit an additional `error` event. The fix should ensure that once either `done` or `error` is emitted, no further events are sent.
 
 ## Baseline
 Checks before any change, on `main` at 8ae498b:

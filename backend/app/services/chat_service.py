@@ -171,6 +171,11 @@ class ChatService:
         # Accumulate the streamed text for verification
         accumulated_text = ""
 
+        # Track whether a terminal event has been emitted. The SSE contract is that
+        # the stream is terminal after either ``done`` or ``error``; once one has been
+        # emitted, no further event (especially an ``error``) may be sent.
+        terminal_event_emitted = False
+
         try:
             # Call the LLM streaming method
             async for chunk in self._llm.stream_chat(
@@ -196,7 +201,9 @@ class ChatService:
             # Extract citations from the verified answer
             citations = await self._extract_citations(verified, tools, command.document_name, user_query)
 
-            # Emit the done event with the final result
+            # Emit the done event with the final result. This is the last event the
+            # stream emits, so mark the stream terminal before yielding it.
+            terminal_event_emitted = True
             yield {
                 "type": "done",
                 "data": {
@@ -209,7 +216,11 @@ class ChatService:
 
         except Exception as exc:
             logger.error("Unexpected error in stream_chat(): %s", exc, exc_info=True)
-            yield {"type": "error", "data": {"message": "Failed to generate answer. Please try again."}}
+            # Only emit an error event if no terminal event has been emitted yet.
+            # This guarantees the stream stays terminal after ``done`` and never
+            # appends an ``error`` event after it.
+            if not terminal_event_emitted:
+                yield {"type": "error", "data": {"message": "Failed to generate answer. Please try again."}}
 
     # ------------------------------------------------------------------
     # Private helpers
