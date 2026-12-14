@@ -49,7 +49,8 @@ rest alone: no drive-by refactors.
   Work is not finished until it passes.
 - Python dependencies go through `pipenv install <package>` in the service's directory, and frontend
   ones through `npm install`. Commit the lockfile with the manifest.
-- Commit subjects follow `type: summary` with `feat`, `fix`, `refactor`, `test`, `docs` or `chore`.
+- Commit and push with the `commit-and-push` skill. Commit subjects follow `type: summary` with `feat`,
+  `fix`, `refactor`, `test`, `docs` or `chore`.
 - Never push to `main` unless the user asks for that push. It publishes the Docker images, and ArgoCD
   applies whatever `main` contains.
 - Avoid git worktrees for Python work. Virtualenvs are tied to the checkout path, and `.env` files
