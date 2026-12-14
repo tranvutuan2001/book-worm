@@ -104,11 +104,18 @@ unchanged.
   - After: S1, S2.
   - Done when: `pytest backend/` passes and a manual test shows that only one terminal event (`done` OR `error`) is emitted, never both.
 
+- [x] **F2 backend**: fix the TypeError that prevents the done event from being emitted with citations.
+  - Covers: AC2 (stream completes successfully), AC4 (conversation survives an error).
+  - The experience reviewer found that `TypeError: Object of type Citation is not JSON serializable` aborts the stream and displays no response.
+  - After: S1, S2, F1.
+  - Done when: `pytest backend/` passes and a manual test shows that the feature works end-to-end with a real model.
+
 ## Decisions
 
 - **2026-12-14 (initial plan rejected):** The Qwen model does not expose "reasoning" tokens separately from answer tokens — all output is the answer. A two-phase design (thought box, then answer) cannot be delivered without changing the model's prompt to separate reasoning from answer, which changes how answers are produced (Out of scope). The user confirmed: "no need to show AI reasoning, just show the message from the model as a stream." The feature now streams the model's message token by token with no separate "thinking" phase.
 - **2026-12-14 (contract simplified):** Removed the `thought` event type and thought-box UI. The contract now has three event types (`message`, `done`, `error`) instead of four. ACs reduced from seven to four, matching the user's actual goal: transparency and a better UX than a waiting indicator.
 - **2026-12-14 (F1 bug):** After `done` is emitted, the route handler breaks out of the loop, but an exception in cleanup or later code can cause the except block to emit an additional `error` event. The fix should ensure that once either `done` or `error` is emitted, no further events are sent.
+- **2026-12-15 (F2 bug):** The `_extract_citations` method returns a list of Pydantic Citation models, which are not JSON serializable. The done event data must convert them to plain dictionaries before the route handler can serialize the event.
 
 ## Baseline
 Checks before any change, on `main` at 8ae498b:

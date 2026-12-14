@@ -210,7 +210,9 @@ class ChatService:
                     "message": verified,
                     "conversation_id": command.conversation_id,
                     "timestamp": command.timestamp,
-                    "citations": citations,
+                    # Convert citation models to plain dicts so the event payload can be
+                    # serialized with json.dumps by the route handler.
+                    "citations": [c.model_dump() for c in citations],
                 }
             }
 

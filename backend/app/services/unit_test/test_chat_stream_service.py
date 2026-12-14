@@ -1,7 +1,9 @@
 """Unit tests for ChatService streaming method."""
 
+import json
+
 import pytest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from app.infrastructure.llm_connector.llm_service import LLMService
 
 
@@ -300,6 +302,39 @@ async def test_stream_chat_suppresses_error_after_terminal_event() -> None:
         # The generator terminated without emitting any further event — the
         # invariant holds.
         pass
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_done_event_citations_are_json_serializable() -> None:
+    """Test that the done event carries citations as JSON-serializable data.
+
+    The route handler serializes each SSE payload with ``json.dumps``; Pydantic
+    model instances cannot be serialized that way, so the service must convert
+    citation models to plain dicts before emitting the event.
+    """
+    mock_llm = _tokens_llm("Hello", " world")
+
+    # Return a single chunk so _extract_citations builds one Citation model.
+    with patch(
+        "app.services.chat_service.get_the_most_relevant_chunks",
+        new=AsyncMock(return_value=[{"text": "Some cited passage.", "page": 3}]),
+    ):
+        service = _build_service(mock_llm)
+        command = _build_command()
+
+        done_data = None
+        async for event in service.stream_chat(command):
+            if isinstance(event, dict) and event.get("type") == "done":
+                done_data = event["data"]
+
+    assert done_data is not None, "expected the stream to emit a done event"
+    assert "citations" in done_data
+
+    # The route handler serializes the event data with json.dumps; this must not
+    # raise TypeError for citation values.
+    serialized = json.dumps(done_data, ensure_ascii=False)
+
+    assert json.loads(serialized)["citations"] == [{"page": 3, "text": "Some cited passage."}]
 
 
 if __name__ == "__main__":
