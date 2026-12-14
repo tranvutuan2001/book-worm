@@ -9,10 +9,10 @@ You can now watch the model's message stream into the chat as it generates, so y
 
 ## Acceptance criteria
 
-- [ ] AC1 (live message display): While the model is generating, new text appears in the chat as each token is produced (not all at once after the fact).
-- [ ] AC2 (stream completes successfully): When the model finishes generating, the complete message is displayed in the conversation and the user can ask another question.
-- [ ] AC3 (error ends the stream): If something goes wrong while the model is producing, the stream stops where it was — the text produced so far stays visible and nothing further appears — and an error message is shown in the chat.
-- [ ] AC4 (conversation survives an error): After a stream is cut short by an error, your question and any partial text remain in the chat, and you can ask another question; the conversation is not wiped or frozen.
+- [x] AC1 (live message display): While the model is generating, new text appears in the chat as each token is produced (not all at once after the fact).
+- [x] AC2 (stream completes successfully): When the model finishes generating, the complete message is displayed in the conversation and the user can ask another question.
+- [x] AC3 (error ends the stream): If something goes wrong while the model is producing, the stream stops where it was — the text produced so far stays visible and nothing further appears — and an error message is shown in the chat.
+- [x] AC4 (conversation survives an error): After a stream is cut short by an error, your question and any partial text remain in the chat, and you can ask another question; the conversation is not wiped or frozen.
 
 ## Out of scope
 
@@ -77,17 +77,6 @@ unchanged.
 - `components/MessageBubble.tsx` — unchanged; renders completed messages.
 
 ## Stories
-
-- [ ] **S1 backend**: change the streaming contract from two event types (`thought`,
-  `answer`) to one (`message`), simplifying the API and removing the thought-box UI.
-  - Covers: AC1 (live message display), AC2 (stream completes successfully), AC3
-    (error ends the stream), AC4 (conversation survives an error — the endpoint does not
-    mutate or wipe conversation state).
-  - After: none (first story).
-  - Done when: `pytest backend/` passes (note: one pre-existing unit-test failure exists on
-    `main`; the story's new tests must pass and the pre-existing failure must not grow),
-    and a manual `curl` against a running backend shows `message` events arriving live,
-    then a `done` event with the full message and citations.
 
 - [x] **S1 backend**: expose a streaming `POST /ask/stream` endpoint that emits `message`,
   `done` and `error` SSE events, wrapping the existing `ChatService` flow.
