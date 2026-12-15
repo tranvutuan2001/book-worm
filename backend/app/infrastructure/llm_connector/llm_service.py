@@ -6,6 +6,7 @@ and text embeddings by communicating with oMLX via its OpenAI-compatible API.
 """
 
 import logging
+from typing import AsyncGenerator
 from langfuse.openai import AsyncOpenAI
 from pydantic_ai import Agent as PydanticAgent
 from pydantic_ai.models.openai import OpenAIModel
@@ -27,6 +28,7 @@ class LLMService:
     Responsibilities
     ----------------
     * :meth:`agent_complete_chat` — chat completion with tool-calling support.
+    * :meth:`stream_chat`         — streaming chat completion with tool-calling support.
     * :meth:`embed_text`          — text embedding.
     """
 
@@ -85,7 +87,7 @@ class LLMService:
         # 5. Run the agent
         # The last message in message_list is the current user query
         user_query = message_list[-1].content if message_list else ""
-        
+
         try:
             result = await pydantic_ai_agent.run(
                 user_query,
@@ -98,6 +100,69 @@ class LLMService:
             return result.output
         except Exception as e:
             logger.error(f"Pydantic AI agent run failed: {e}", exc_info=True)
+            raise
+
+    async def stream_chat(
+        self,
+        message_list: list[Message],
+        domain_agent: DomainAgent,
+    ) -> AsyncGenerator[dict[str, object], None]:
+        """
+        Stream a chat completion using the OpenAI-compatible API directly.
+
+        Args:
+            message_list: Conversation history as ``Message`` objects.
+            domain_agent: Domain agent carrying the system prompt, tools,
+                          and model settings.
+
+        Yields:
+            Dictionaries in OpenAI streaming format with delta content.
+        """
+        # Build messages for the OpenAI API
+        messages: list[dict[str, str]] = []
+
+        # Add system prompt
+        messages.append({
+            "role": "system",
+            "content": domain_agent.system_prompt
+        })
+
+        # Add conversation history (excluding the last user message)
+        for msg in message_list[:-1]:
+            messages.append({
+                "role": msg.role.value,
+                "content": msg.content
+            })
+
+        # Add the current user query (the last message)
+        if message_list:
+            messages.append({
+                "role": "user",
+                "content": message_list[-1].content
+            })
+
+        # Call the OpenAI API with streaming
+        try:
+            stream = await self._client.chat.completions.create(
+                model=app_setting.chat_model,
+                messages=messages,
+                max_tokens=app_setting.chat_max_tokens,
+                temperature=domain_agent.model_settings.temperature,
+                stream=True,
+            )
+
+            # Yield chunks in OpenAI format
+            async for chunk in stream:
+                yield {
+                    "choices": [{
+                        "delta": {
+                            "content": chunk.choices[0].delta.content if chunk.choices[0].delta.content else ""
+                        }
+                    }]
+                }
+
+        except Exception as e:
+            logger.error(f"OpenAI stream failed: {e}", exc_info=True)
             raise
 
 

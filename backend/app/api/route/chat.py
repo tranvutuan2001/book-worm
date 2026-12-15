@@ -1,8 +1,10 @@
 """Chat (document Q&A) route."""
+import json
 import logging
 
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from dependency_injector.wiring import Provide, inject
 
 from app.api.dto.ask_request import AskRequest
@@ -52,3 +54,77 @@ async def ask(
     except Exception as exc:
         logger.error("Unhandled error in /ask: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Internal server error")
+
+
+@router.post(
+    "/ask/stream",
+    summary="Ask a question about a document with streaming response",
+    description=(
+        "Submit a conversation containing the user's question and receive a "
+        "streamed response (Server-Sent Events) with message tokens, "
+        "and a final done event."
+    ),
+)
+@inject
+async def ask_stream(
+    payload: AskRequest,
+    service: ChatService = Depends(Provide[Container.chat_service]),
+):
+    """
+    Stream an answer about the document on a question.
+
+    Yields Server-Sent Events with this format:
+    - event: message
+      data: {"delta": "..."}
+
+    - event: done
+      data: {"message": "...", "conversation_id": "...", "timestamp": ..., "citations": [...]}
+
+    - event: error
+      data: {"message": "..."}
+    """
+    logger.info("POST /ask/stream — document: %s", payload.document_name)
+
+    async def event_generator():
+        try:
+            command = ChatMapper.map_to_ask_command(payload)
+
+            async for event in service.stream_chat(command):
+                if isinstance(event, dict):
+                    event_type = event.get("type", "")
+                    data = event.get("data", {})
+
+                    if event_type == "message":
+                        # Send a delta event
+                        yield f"event: {event_type}\n"
+                        yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+                    elif event_type == "done":
+                        # Send the done event
+                        yield f"event: done\n"
+                        yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+                        break
+                    elif event_type == "error":
+                        # Send an error event and stop
+                        yield f"event: error\n"
+                        yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+                        break
+                    else:
+                        # Skip other events (unknown or no-content)
+                        continue
+
+        except Exception as exc:
+            logger.error("Unhandled error in /ask/stream: %s", exc, exc_info=True)
+            # Send an error event
+            error_data = {"message": "An error occurred while processing your request."}
+            yield f"event: error\n"
+            yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # Disable Nginx buffering
+        },
+    )

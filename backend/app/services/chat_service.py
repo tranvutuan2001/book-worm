@@ -10,6 +10,7 @@ to HTTP responses by the API route layer.
 
 import logging
 import time
+from typing import AsyncGenerator
 
 from langfuse import observe
 from app.util.exceptions import DocumentNotFoundError, LLMError
@@ -129,6 +130,86 @@ class ChatService:
             end_request_logging(response_summary=str(exc), success=False)
             logger.error("Unexpected error in ask(): %s", exc, exc_info=True)
             raise LLMError(f"Unexpected error during chat: {exc}") from exc
+
+    # ------------------------------------------------------------------
+    # Streaming API
+    # ------------------------------------------------------------------
+
+    async def stream_chat(self, command: AskQuestionCommand) -> AsyncGenerator[dict[str, object], None]:
+        """Answer the user's latest question about a document with streaming.
+
+        Args:
+            command: AskQuestionCommand containing messages and document info.
+
+        Yields:
+            Dictionaries representing SSE events (message, done, error).
+
+        Raises:
+            DocumentNotFoundError: If the document folder does not exist.
+            LLMError: If the LLM call fails.
+        """
+        user_query = (
+            command.messages[-1].content
+            if command.messages
+            else "No query"
+        )
+
+        # Validate document before starting
+        self._validate_document(command.document_name)
+
+        tools = [
+            ToolFactory.create(t, command.document_name)
+            for t in _CHAT_TOOL_TYPES
+        ]
+
+        # Stream the answer generation
+        agent = Agent(
+            system_prompt=DOCUMENT_ASSISTANT_SYSTEM_PROMPT,
+            tools=tools,
+        )
+
+        # Accumulate the streamed text for verification
+        accumulated_text = ""
+
+        try:
+            # Call the LLM streaming method
+            async for chunk in self._llm.stream_chat(
+                message_list=command.messages,
+                domain_agent=agent,
+            ):
+                # The LLM service yields chunks in OpenAI format with choices and delta
+                if isinstance(chunk, dict) and "choices" in chunk:
+                    delta = chunk["choices"][0].get("delta", {})
+                    if "content" in delta:
+                        text = delta["content"]
+                        accumulated_text += text
+                        yield {"type": "message", "data": {"delta": text}}
+
+            # After streaming is complete, run verification silently
+            # Use the existing _verify_answer method
+            verified = await self._verify_answer(
+                command.messages,
+                accumulated_text,
+                tools,
+            )
+
+            # Extract citations from the verified answer
+            citations = await self._extract_citations(verified, tools, command.document_name, user_query)
+
+            # Emit the done event with the final result
+            yield {
+                "type": "done",
+                "data": {
+                    "message": verified,
+                    "conversation_id": command.conversation_id,
+                    "timestamp": command.timestamp,
+                    "citations": citations,
+                }
+            }
+
+        except Exception as exc:
+            logger.error("Unexpected error in stream_chat(): %s", exc, exc_info=True)
+            yield {"type": "error", "data": {"message": "Failed to generate answer. Please try again."}}
 
     # ------------------------------------------------------------------
     # Private helpers
