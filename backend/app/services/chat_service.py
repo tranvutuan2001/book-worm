@@ -163,6 +163,59 @@ class ChatService:
             for t in _CHAT_TOOL_TYPES
         ]
 
+        # Pre-retrieve relevant context before streaming so the model has document knowledge
+        req_logger = get_request_logger("app.api")
+        try:
+            req_logger.info("Pre-retrieving document context for query…")
+            relevant_chunks = await get_the_most_relevant_chunks(
+                None,  # RunContext is not needed for direct retrieval
+                user_query,
+                command.document_name,
+            )
+
+            # Build context from retrieved chunks
+            context_parts = []
+            for chunk in relevant_chunks:
+                text = chunk.get('text', '')
+                page = chunk.get('page', 1)
+                if text:
+                    context_parts.append(f"[Page {page}]: {text}")
+
+            document_context = "\n\n".join(context_parts) if context_parts else ""
+            req_logger.info("Retrieved %d relevant chunks (%d chars)", len(relevant_chunks), len(document_context))
+        except Exception as exc:
+            req_logger.warning("Failed to pre-retrieve document context: %s", exc)
+            document_context = ""
+
+        # Build enhanced messages with document context embedded as the first system message
+        # This ensures the model has access to the document content from the start
+        if document_context:
+            enhanced_messages = []
+
+            # First, add a system message with the retrieved context
+            context_message = Message(
+                id="document_context",
+                role=Role.SYSTEM,
+                content=f"BEFORE ACCESSING THE DOCUMENT, you have to first read carefully long document text below. The current question is: '{user_query}'. You need to think hard for 2-3 minutes and give a complete accurate answer directly based on the above document text.",
+                timestamp=int(time.time() * 1000),
+            )
+            enhanced_messages.append(context_message)
+
+            # Then add the original conversation messages (excluding the last user query)
+            for msg in command.messages[:-1]:
+                enhanced_messages.append(msg)
+
+            # Finally, add the current user query as the last message
+            enhanced_messages.append(command.messages[-1] if command.messages else Message(
+                id="current_query",
+                role=Role.USER,
+                content=user_query,
+                timestamp=int(time.time() * 1000),
+            ))
+        else:
+            # If no context available, use original messages
+            enhanced_messages = command.messages
+
         # Stream the answer generation
         agent = Agent(
             system_prompt=DOCUMENT_ASSISTANT_SYSTEM_PROMPT,
@@ -180,9 +233,9 @@ class ChatService:
         terminal_event_emitted = False
 
         try:
-            # Call the LLM streaming method
+            # Call the LLM streaming method with enhanced messages that include document context
             async for chunk in self._llm.stream_chat(
-                message_list=command.messages,
+                message_list=enhanced_messages,
                 domain_agent=agent,
             ):
                 # The LLM service yields chunks in OpenAI format with choices and delta.
