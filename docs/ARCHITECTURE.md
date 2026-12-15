@@ -19,7 +19,7 @@ Apple Silicon machine.
 
 | Part | Responsible for | Must not |
 |---|---|---|
-| `frontend/` | Presentation and interaction; the PDF editor and the PDF viewer, which run entirely in the browser | Call oMLX directly, or decide what an answer says |
+| `frontend/` | Presentation and interaction; the PDF viewer that Document Chat uses, which runs entirely in the browser | Call oMLX directly, or decide what an answer says |
 | `backend/` | Documents and their analysis, retrieval, prompts, answering, checking answers | Load or run models, or depend on a particular model outside its settings and `infrastructure/llm_connector/` |
 
 ## Contracts
@@ -114,6 +114,7 @@ names the decision that replaced it.
 | 8 | 2026-12-15 | In a streamed answer, reasoning and draft are both `thought` events, `verifying` marks the start of the check, and only `done` carries an answer. The `message` event is removed | The user wants to watch the work but get only the checked answer as the message. The client cannot tell by itself when the draft ends, because `thought` events also pause during tool calls | Showing or storing a draft as the answer; a second event that carries answer text |
 | 9 | 2026-12-15 | Delete the llm-server code, which decision 2 took out of use but left in the repository | Nothing depends on it, and it kept checks, skills and rules alive for a service that does not run. Git history has the code | Falling back to our own model server without a new decision |
 | 10 | 2026-12-15 | Start the app for real use and for trying it out with two separate commands, `start-app` and `run-app`. They share process handling, not options. `start-app` stops only processes it can prove it started. It listens on 0.0.0.0, which the user chose later the same day; it was 127.0.0.1 only | No wrong option can point a test at the user's documents (decision 6). The user runs the app in a Docker sandbox, whose published ports reach it only on 0.0.0.0 | A `run-app` option for the real library; stopping processes by name |
+| 11 | 2026-12-15 | Delete the PDF Editor feature: the `/pdf-editor` route with its components and utils, the `config/` modules, `lib/pdf-document-converter.ts` and `lib/pdf-document-schema.ts`, the three `slate` dependencies and its navigation link. The PDF viewer that Document Chat uses stays | The user no longer needs the feature. It ran entirely in the browser, so nothing in the backend referred to it. Git history has the code | Offering document writing, formatting or PDF export in the web app without a new decision |
 
 ## Deviations
 

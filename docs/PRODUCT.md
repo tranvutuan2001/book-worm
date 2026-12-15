@@ -4,8 +4,7 @@ What Book Worm does for its users today. Owned by the `product-manager` agent. H
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Book Worm is for people who want to ask questions about their own PDF documents without sending them to
-someone else's service. It is a web app with two pages, **Document Chat** and **PDF Editor**, and an API for
-developers.
+someone else's service. It is a web app with one page, **Document Chat**, and an API for developers.
 
 **Today you can upload a PDF, ask questions about it and get answers with citations.** Some serious problems
 remain: an answer can land in the chat of another document, and a model that hangs blocks the chat. Read the
@@ -30,7 +29,6 @@ the real model, only two questions were tried on 2026-12-15, three times each.
 | [Ask questions about a document](#ask-questions-about-a-document) | Document Chat, API | Partly working |
 | [Highlight the cited passage](#highlight-the-cited-passage) | Document Chat | Partly working |
 | [Summarise a document](#summarise-a-document) | API only | Not verified |
-| [Write a document and export it as PDF](#write-a-document-and-export-it-as-pdf) | PDF Editor | Partly working |
 | [API for developers](#api-for-developers) | API | Partly working |
 | [Start and stop the app](#start-and-stop-the-app) | Claude Code | Partly working |
 
@@ -74,7 +72,7 @@ wide, the PDF is shown next to the chat and a click on a citation takes you to t
 
 Limits:
 - A chat is about one document. Switching to another document clears it.
-- The conversation is not kept when you reload the page or visit the editor.
+- The conversation is not kept when you reload the page.
 - You cannot stop an answer, or ask another question before it has arrived.
 - Citations are the passages that were looked up for the question, not the ones the answer used.
 
@@ -95,22 +93,6 @@ has been seen to succeed yet.
 
 Limits:
 - Offered only through the API, not in the web app.
-
-### Write a document and export it as PDF
-
-**Partly working.** You can write and format a document with a live preview, save it as a definition file to
-continue later, and export it as a PDF through the browser's print window. The export of a 45-paragraph
-document gave four clean pages.
-
-- Formatting on offer: headings, fonts, sizes, bold, italic, underline, strikethrough, quotes, lists,
-  alignment, horizontal rules, undo and redo.
-- Seen to survive saving and opening: headings, fonts, sizes, bold, italic, underline, strikethrough, quotes.
-
-Limits:
-- Saving can lose text and centring, and unsaved work is not protected. Read the known issues before you
-  rely on it.
-- The editor is not connected to your uploaded documents.
-- It cannot be used on a phone-sized screen.
 
 ### API for developers
 
@@ -158,10 +140,6 @@ Users cannot reach their goal, lose work, or their documents are at risk. All co
   You cannot ask anything, also not about other documents, and reloading the page loses the conversation.
 - **Upload:** When two files with the same name are uploaded within the same second, both are reported as
   successful, but one is lost.
-- **Editor:** Unsaved work disappears without a warning when you leave the page, reload it or open another
-  file. (Confirmed for leaving the page)
-- **Editor:** Text written after a horizontal rule that follows a list is missing from the saved file, without
-  a warning.
 
 ### Major
 
@@ -182,8 +160,8 @@ Users get there only with a detour, or are misled.
 - **Chat:** Clicking a citation does nothing in windows narrower than 1024 pixels, because the PDF is not shown
   there. (Confirmed)
 - **Upload:** A newly uploaded document does not appear in the list until you reload the page. (Confirmed)
-- **Chat:** The conversation is lost when you reload the page, visit the editor, or switch to another document
-  and back. (Confirmed for reloading and switching)
+- **Chat:** The conversation is lost when you reload the page, or switch to another document and back.
+  (Confirmed for reloading and switching)
 - **Upload:** A scan without text is shown as "Ready to chat". (Confirmed)
 - **API:** Error messages and the list of documents contain internal file paths. Some errors also contain
   details of the model. (Confirmed)
@@ -191,8 +169,6 @@ Users get there only with a detour, or are misled.
   that is not ready gives 502. (Confirmed)
 - **API:** The published description covers only success and validation errors, and does not describe the
   structure of a summary. (Confirmed)
-- **Editor:** Centred text is no longer centred after saving and opening.
-- **Editor:** It cannot be used on a phone-sized screen.
 
 ### Minor
 
@@ -211,7 +187,6 @@ Users get there only with a detour, or are misled.
 - **Upload:** Documents get a date stamp in their name and the name is cut short, so two uploads of the same
   file look alike.
 - **Whole app:** "Book" and "document" are used for the same thing.
-- **Editor:** The labels "JSON Schema" and "Upload Minified" mean nothing to a writer.
 
 ## Not known yet
 
@@ -228,6 +203,9 @@ What changed for users, newest first.
 
 ### 2026-12-15
 
+- **PDF Editor:** The PDF editor feature has been removed. You can no longer write, format or export a document
+  as PDF in the app. Book Worm is now a single-page document Q&A product: upload, ask questions, get answers
+  with citations.
 - **Document Chat:** You can now follow an answer while it is being written. A box shows the model's text as it
   comes, instead of moving dots.
 - **Document Chat:** You can now set how much the model thinks: Off, Low, High or X-High.

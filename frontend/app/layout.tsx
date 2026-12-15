@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "BookWorm",
-  description: "AI-powered document analysis and PDF editor",
+  description: "AI-powered document analysis",
 };
 
 export default function RootLayout({
