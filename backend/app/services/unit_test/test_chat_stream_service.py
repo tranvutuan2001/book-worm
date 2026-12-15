@@ -8,8 +8,8 @@ from app.infrastructure.llm_connector.llm_service import LLMService
 
 
 @pytest.mark.asyncio
-async def test_stream_chat_yields_message_events() -> None:
-    """Test that stream_chat yields message events with delta tokens."""
+async def test_stream_chat_yields_thought_events_for_content_deltas() -> None:
+    """Test that stream_chat emits content deltas as thought events."""
     # Create a mock LLM service
     mock_llm = AsyncMock(spec=LLMService)
 
@@ -45,19 +45,19 @@ async def test_stream_chat_yields_message_events() -> None:
         timestamp=1234567890,
     )
 
-    # Collect all message deltas
-    message_deltas = []
+    # Collect all thought deltas (both reasoning and content)
+    thought_deltas = []
     async for event in service.stream_chat(command):
-        if isinstance(event, dict) and event.get("type") == "message":
-            message_deltas.append(event["data"]["delta"])
+        if isinstance(event, dict) and event.get("type") == "thought":
+            thought_deltas.append(event["data"]["delta"])
 
-    # Should have yielded both tokens as message events
-    assert message_deltas == ["Hello", " world"]
+    # Should have yielded both tokens as thought events
+    assert thought_deltas == ["Hello", " world"]
 
 
 @pytest.mark.asyncio
 async def test_stream_chat_handles_multitoken_responses() -> None:
-    """Test that stream_chat correctly yields multiple tokens as message events."""
+    """Test that stream_chat correctly yields multiple tokens as thought events."""
     # Create a mock LLM service
     mock_llm = AsyncMock(spec=LLMService)
 
@@ -91,14 +91,14 @@ async def test_stream_chat_handles_multitoken_responses() -> None:
         timestamp=1234567890,
     )
 
-    # Collect all message deltas
-    message_deltas = []
+    # Collect all thought deltas (both reasoning and content)
+    thought_deltas = []
     async for event in service.stream_chat(command):
-        if isinstance(event, dict) and event.get("type") == "message":
-            message_deltas.append(event["data"]["delta"])
+        if isinstance(event, dict) and event.get("type") == "thought":
+            thought_deltas.append(event["data"]["delta"])
 
-    # Should have yielded both tokens as message events
-    assert message_deltas == ["I'm thinking", " about this"]
+    # Should have yielded both tokens as thought events
+    assert thought_deltas == ["I'm thinking", " about this"]
 
 
 @pytest.mark.asyncio
@@ -323,12 +323,13 @@ def _deltas_llm(delta_dicts):
 
 
 @pytest.mark.asyncio
-async def test_stream_chat_emits_thought_events_for_reasoning_deltas() -> None:
-    """Test that reasoning deltas are emitted as thought events, separate from the answer.
+async def test_stream_chat_emits_thought_events_for_reasoning_and_content() -> None:
+    """Test that both reasoning and content deltas are emitted as thought events.
 
     oMLX sends the model's reasoning in a dedicated ``reasoning_content`` field on
-    each stream delta. ChatService must surface those deltas as ``thought`` events,
-    in order, and never mix them into ``message`` events.
+    each stream delta, and the draft answer in ``content``. ChatService must surface
+    both as ``thought`` events, in order, so the collapsible window shows all model
+    output during streaming. Only the final verified answer appears via the done event.
     """
     mock_llm = _deltas_llm([
         {"reasoning_content": "I should"},
@@ -340,26 +341,21 @@ async def test_stream_chat_emits_thought_events_for_reasoning_deltas() -> None:
     command = _build_command()
 
     thought_deltas = []
-    message_deltas = []
     async for event in service.stream_chat(command):
         if isinstance(event, dict) and event.get("type") == "thought":
             thought_deltas.append(event["data"]["delta"])
-        elif isinstance(event, dict) and event.get("type") == "message":
-            message_deltas.append(event["data"]["delta"])
 
-    assert thought_deltas == ["I should", " think"]
-    # The answer is unaffected by the reasoning: only content deltas produce
-    # message events, and they carry exactly what oMLX put in ``content``.
-    assert message_deltas == ["84"]
+    # Both reasoning and content deltas produce thought events, in order
+    assert thought_deltas == ["I should", " think", "84"]
 
 
 @pytest.mark.asyncio
-async def test_stream_chat_thought_events_precede_message_events() -> None:
-    """Test the event ordering: reasoning first, then the answer, then done.
+async def test_stream_chat_thought_events_then_done() -> None:
+    """Test the event ordering: thought deltas first, then done.
 
-    This is the shape the frontend relies on: thought deltas arrive while the
-    model is in its reasoning phase, message deltas carry the answer, and the
-    terminal done event is last.
+    The frontend shows all model output (reasoning and draft answer) in the
+    collapsible window during streaming. Only the final verified answer appears
+    as main content via the terminal done event.
     """
     mock_llm = _deltas_llm([
         {"reasoning_content": "thinking"},
@@ -375,7 +371,8 @@ async def test_stream_chat_thought_events_precede_message_events() -> None:
         if isinstance(event, dict)
     ]
 
-    assert event_types == ["thought", "message", "done"]
+    # Only thought events and the terminal done event; no message events
+    assert event_types == ["thought", "thought", "done"]
 
 
 @pytest.mark.asyncio
@@ -406,27 +403,29 @@ async def test_stream_chat_done_event_carries_full_reasoning() -> None:
 
 
 @pytest.mark.asyncio
-async def test_stream_chat_thinking_off_emits_no_thought_events() -> None:
-    """Test that a stream without reasoning deltas produces no thought events.
+async def test_stream_chat_content_deltas_produce_thought_events() -> None:
+    """Test that content deltas are emitted as thought events.
 
     With the thinking level off, oMLX sends only content deltas (verified against
     the live server: no ``reasoning_content`` field appears on any chunk). The
-    service must emit only message events and carry an empty reasoning in done.
+    service emits these as thought events, and the done event carries an empty
+    reasoning field.
     """
     mock_llm = _deltas_llm([{"content": "84"}])
 
     service = _build_service(mock_llm)
     command = _build_command()
 
-    thought_events = []
+    thought_deltas = []
     done_data = None
     async for event in service.stream_chat(command):
         if isinstance(event, dict) and event.get("type") == "thought":
-            thought_events.append(event["data"]["delta"])
+            thought_deltas.append(event["data"]["delta"])
         elif isinstance(event, dict) and event.get("type") == "done":
             done_data = event["data"]
 
-    assert thought_events == []
+    # Content deltas produce thought events
+    assert thought_deltas == ["84"]
     assert done_data is not None
     assert done_data["reasoning"] == ""
 

@@ -163,69 +163,16 @@ class ChatService:
             for t in _CHAT_TOOL_TYPES
         ]
 
-        # Pre-retrieve relevant context before streaming so the model has document knowledge
-        req_logger = get_request_logger("app.api")
-        try:
-            req_logger.info("Pre-retrieving document context for query…")
-            relevant_chunks = await get_the_most_relevant_chunks(
-                None,  # RunContext is not needed for direct retrieval
-                user_query,
-                command.document_name,
-            )
-
-            # Build context from retrieved chunks
-            context_parts = []
-            for chunk in relevant_chunks:
-                text = chunk.get('text', '')
-                page = chunk.get('page', 1)
-                if text:
-                    context_parts.append(f"[Page {page}]: {text}")
-
-            document_context = "\n\n".join(context_parts) if context_parts else ""
-            req_logger.info("Retrieved %d relevant chunks (%d chars)", len(relevant_chunks), len(document_context))
-        except Exception as exc:
-            req_logger.warning("Failed to pre-retrieve document context: %s", exc)
-            document_context = ""
-
-        # Build enhanced messages with document context embedded as the first system message
-        # This ensures the model has access to the document content from the start
-        if document_context:
-            enhanced_messages = []
-
-            # First, add a system message with the retrieved context
-            context_message = Message(
-                id="document_context",
-                role=Role.SYSTEM,
-                content=f"BEFORE ACCESSING THE DOCUMENT, you have to first read carefully long document text below. The current question is: '{user_query}'. You need to think hard for 2-3 minutes and give a complete accurate answer directly based on the above document text.",
-                timestamp=int(time.time() * 1000),
-            )
-            enhanced_messages.append(context_message)
-
-            # Then add the original conversation messages (excluding the last user query)
-            for msg in command.messages[:-1]:
-                enhanced_messages.append(msg)
-
-            # Finally, add the current user query as the last message
-            enhanced_messages.append(command.messages[-1] if command.messages else Message(
-                id="current_query",
-                role=Role.USER,
-                content=user_query,
-                timestamp=int(time.time() * 1000),
-            ))
-        else:
-            # If no context available, use original messages
-            enhanced_messages = command.messages
-
-        # Stream the answer generation
+        # Stream the model's output — emit reasoning as thought events, accumulate answer for verification
         agent = Agent(
             system_prompt=DOCUMENT_ASSISTANT_SYSTEM_PROMPT,
             tools=tools,
             model_settings=ChatModelSettings(thinking_level=command.thinking_level),
         )
 
-        # Accumulate the streamed text and reasoning for the final event
-        accumulated_text = ""
+        # Accumulate the reasoning and answer for the final event
         accumulated_thought = ""
+        accumulated_text = ""
 
         # Track whether a terminal event has been emitted. The SSE contract is that
         # the stream is terminal after either ``done`` or ``error``; once one has been
@@ -233,20 +180,20 @@ class ChatService:
         terminal_event_emitted = False
 
         try:
-            # Call the LLM streaming method with enhanced messages that include document context
+            # Stream the model's output — emit reasoning as thought events
             async for chunk in self._llm.stream_chat(
-                message_list=enhanced_messages,
+                message_list=command.messages,
                 domain_agent=agent,
             ):
                 # The LLM service yields chunks in OpenAI format with choices and delta.
                 # oMLX puts the model's reasoning in a dedicated ``reasoning_content``
-                # field on each delta, separate from the answer in ``content``; the two
-                # phases never overlap in the observed chunks.
+                # field on each delta, separate from the answer in ``content``.
                 if isinstance(chunk, dict) and "choices" in chunk:
                     delta = chunk["choices"][0].get("delta", {})
-                    # Reasoning tokens arrive in their own field; surface them as
-                    # thought events so the frontend can show the thinking separately
-                    # from the answer, and accumulate for the done event.
+                    # Surface reasoning and draft answer as thought events so the
+                    # frontend can show both in the collapsible window, and accumulate
+                    # for the done event. Only the final verified answer appears as main
+                    # content via the done event.
                     if delta.get("reasoning_content"):
                         thought = delta["reasoning_content"]
                         accumulated_thought += thought
@@ -254,10 +201,9 @@ class ChatService:
                     if "content" in delta:
                         text = delta["content"]
                         accumulated_text += text
-                        yield {"type": "message", "data": {"delta": text}}
+                        yield {"type": "thought", "data": {"delta": text}}
 
             # After streaming is complete, run verification silently
-            # Use the existing _verify_answer method
             verified = await self._verify_answer(
                 command.messages,
                 accumulated_text,
