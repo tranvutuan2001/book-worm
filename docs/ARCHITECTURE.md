@@ -26,7 +26,8 @@ Apple Silicon machine.
 
 | From → to | Interface | Defined in |
 |---|---|---|
-| frontend → backend | `POST /upload`, `GET /documents`, `POST /documents/{name}/summarize`, `POST /ask` | `backend/app/api/dto/`, mirrored in `frontend/lib/schemas.ts` |
+| frontend → backend | `POST /upload`, `GET /documents`, `GET /documents/{name}/file`, `POST /documents/{name}/summarize`, `POST /ask` | `backend/app/api/dto/`, mirrored in `frontend/lib/schemas.ts` |
+| frontend → backend | `POST /ask/stream`, the same request as `/ask`, answered with server-sent events. The chat uses this one | `backend/app/api/route/chat.py`, mirrored in `frontend/lib/schemas.ts` |
 | backend → oMLX | `POST /v1/chat/completions`, `POST /v1/embeddings` | oMLX provides an OpenAI-compatible API on localhost:7001 |
 
 The `api-contract` skill describes how to change a contract.
@@ -40,6 +41,24 @@ The `api-contract` skill describes how to change a contract.
    and writes an answer from what they return.
 4. **Check.** A second model call goes through the answer with the same tools and removes what they do not
    support.
+
+`/ask/stream` shows this work as it happens:
+
+| Event | Carries | Sent |
+|---|---|---|
+| `thought` | The next piece of the model's reasoning or of its draft answer | During step 3, any number of times |
+| `verifying` | Nothing | Once, when step 4 starts |
+| `done` | The checked answer, the reasoning without the draft, and the citations | Last |
+| `error` | A fixed sentence that is safe to show | Last, instead of `done`, at any point |
+
+What must stay true:
+
+- Only the text in `done` is an answer. A draft is shown as working text, never as the answer, and is never
+  sent back to the model as context.
+- A stream ends with exactly one `done` or `error`. If it closes without one, it has failed, and the frontend
+  says so.
+- After the stream has started, every failure is an `error` event, because the status 200 has already been sent.
+- The frontend ignores events it does not know, so the backend can add one first.
 
 ## Data
 
@@ -74,15 +93,18 @@ names the decision that replaced it.
 | 5 | 2026-12-11 | Document content, questions and traces stay on this machine | It is the reason the product exists | Hosted models, analytics or tracing as a default or fallback |
 | 6 | 2026-12-11 | Reviews run against disposable copies with a stand-in model | Failures can be tried on demand, and the user's documents are not touched | Testing against `backend/0_data` |
 | 7 | 2026-12-14 | Remove the build and deploy pipeline: the GitHub Actions workflows that built the images and pushed them to Docker Hub, and `deployment/` (ArgoCD, Kubernetes manifests, kind scripts, Envoy Gateway, kube-prometheus). Keep the Dockerfiles, their `.dockerignore` files and `docker-compose.yaml` for running on this machine. Replaces 1 | Asked for by the user. Everything runs on one Apple Silicon machine, so a cluster, a gateway and an image registry were more to run and keep working than the product needs, and the backend image had not built since 2026-05-02 | Building, publishing or deploying anything on a push to `main`; images leaving this machine; running the suite on a cluster or across machines without a new decision |
+| 8 | 2026-12-15 | In a streamed answer, reasoning and draft are both `thought` events, `verifying` marks the start of the check, and only `done` carries an answer. The `message` event is removed | The user wants to watch the work but get only the checked answer as the message. The client cannot tell by itself when the draft ends, because `thought` events also pause during tool calls | Showing or storing a draft as the answer; a second event that carries answer text |
+| 9 | 2026-12-15 | Delete the llm-server code, which decision 2 took out of use but left in the repository | Nothing depends on it, and it kept checks, skills and rules alive for a service that does not run. Git history has the code | Falling back to our own model server without a new decision |
 
 ## Deviations
 
 Where reality departs from the structure above, worst first. Found on 2026-12-11 by reading the code and the
-deployment manifests (removed by decision 7) and by running the app, and revised on 2026-12-14. The images and
-`docker-compose.yaml` were not built or run.
+deployment manifests (removed by decision 7) and by running the app, and revised on 2026-12-14 and 2026-12-15.
+The images and `docker-compose.yaml` were not built or run.
 
 | Deviation | Consequence |
 |---|---|
+| `python main.py` and `docker-compose.yaml` open the backend on every network interface, it has no login, and it accepts requests from any web origin | Other machines on the same network can list, read and add documents, and so can a web page the user has open, unless the browser blocks it. This breaks decision 5 |
 | `backend/Dockerfile` copies a `requirements.txt` that was removed on 2026-05-02 and uses Python 3.11, while the Pipfile needs 3.13 | The backend image cannot be built |
 | `frontend/next.config.ts` was removed, but `frontend/Dockerfile` needs its `standalone` output | The frontend image probably cannot be built; the React Compiler is off |
 | A document is identified by its uploaded file name plus the time in seconds, and that is also its folder name | A crafted name is stored outside the library, and two uploads in the same second overwrite each other |
@@ -90,3 +112,5 @@ deployment manifests (removed by decision 7) and by running the app, and revised
 | Analysis files do not record the settings and model that produced them | After a change to either, old documents give wrong results without an error |
 | `docker-compose.yaml` gives the backend no volume, and `backend/.dockerignore` leaves out `0_data/` but not `pdf/` | Once the image builds, documents uploaded to the backend container are lost when it is recreated, and the image carries a copy of the generated summaries in `backend/pdf/` |
 | Backend services import infrastructure directly, and the domain has no Protocols | Decision 4 does not hold in the backend |
+| The backend does not send `verifying` yet, the route and the frontend still handle `message`, and the frontend loses events that arrive in two pieces and does not notice a stream without a final event | Decision 8 does not hold yet: the chat never says that an answer is being checked, and an answer can be lost without an error. Stories S1 to S3 of `plans/2026-12-15-streaming-fixes-and-llm-server-removal.md` fix it |
+| `llm-server/` is still in the repository, and skills, scripts and both `CLAUDE.md` files describe it as running | Decision 9 does not hold yet: agents are told to use a service that does not exist. Story S6 of the same plan fixes it |
