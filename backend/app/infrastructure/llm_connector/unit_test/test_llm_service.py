@@ -50,6 +50,34 @@ def _build_service(chunks):
     return service, captured
 
 
+def _build_service_rounds(chunks_per_round):
+    """Build an LLMService whose fake client serves the given chunks per round.
+
+    Each element of ``chunks_per_round`` is one assistant turn: the list of fake
+    chunks that round's stream yields. The mock records a snapshot of the
+    ``messages`` list per round, so tests can assert on how the conversation
+    grows without aliasing the list the service mutates in place.
+    """
+    sent: list[list[dict]] = []
+
+    async def create(**kwargs):
+        sent.append(list(kwargs["messages"]))
+        round_chunks = chunks_per_round[len(sent) - 1]
+
+        async def _stream():
+            for chunk in round_chunks:
+                yield chunk
+
+        return _stream()
+
+    client = MagicMock()
+    client.chat.completions.create = create
+
+    service = LLMService(base_url="http://mock-llm:7001/v1")
+    service._client = client
+    return service, sent
+
+
 async def _collect(service, message_list, domain_agent):
     """Drain stream_chat into a list of internal chunk dicts."""
     chunks = []
@@ -75,6 +103,33 @@ def _agent(thinking_level=None):
         else ChatModelSettings()
     )
     return Agent(system_prompt="sys", tools=[], model_settings=model_settings)
+
+
+def _agent_with_tools(tools, thinking_level=None):
+    """An agent carrying the given tools, or default model settings when None."""
+    model_settings = (
+        ChatModelSettings(thinking_level=thinking_level)
+        if thinking_level is not None
+        else ChatModelSettings()
+    )
+    return Agent(system_prompt="sys", tools=tools, model_settings=model_settings)
+
+
+def _tool_call_delta(id, name, arguments, index):
+    """A fake tool-call fragment shaped like the SDK's ``ChoiceDeltaToolCall``.
+
+    The real SDK type makes ``index`` a required int and leaves ``id`` and
+    ``function`` optional; the fake mirrors that. ``index`` is required here too,
+    so a fragment can never silently join the call it was not meant for.
+    """
+    return SimpleNamespace(index=index, id=id, function=SimpleNamespace(name=name, arguments=arguments))
+
+
+def _tool_call_chunk(*fragments):
+    """A fake stream chunk whose delta carries the given tool-call fragments."""
+    return SimpleNamespace(
+        choices=[SimpleNamespace(delta=SimpleNamespace(content=None, reasoning_content=None, tool_calls=list(fragments)))]
+    )
 
 
 @pytest.mark.asyncio
@@ -179,6 +234,146 @@ async def test_stream_chat_yields_reasoning_content_deltas() -> None:
     assert reasoning_parts == ["I should", " think"]
     # Empty content is normalised to the empty string, as before.
     assert content_parts == ["", "", "84"]
+
+
+def _fake_search_tool(received):
+    """Build a fake async tool that records its calls and returns a fixed result.
+
+    The real tools in ``app.services.tools`` take the framework context as their
+    first argument and never read it; the fake mirrors that shape.
+    """
+
+    async def fake_search(ctx, question: str) -> str:
+        """Search the document for the given question.
+
+        :param question: The question to search for.
+        """
+        received.append((ctx, question))
+        return "SEARCH_RESULT"
+
+    return fake_search
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_executes_tool_calls_and_continues_with_result() -> None:
+    """Test that a tool call is executed and its result goes back to the model.
+
+    oMLX delivers the tool call as one complete fragment in a round, then closes
+    the round with an empty delta chunk. The adapter must accumulate the call,
+    execute it, append the assistant and tool turns to the conversation, and
+    stream the next round — which carries the final answer.
+    """
+    received: list[tuple] = []
+    agent = _agent_with_tools([_fake_search_tool(received)])
+
+    round_one = [
+        _chunk(content=None, reasoning="I need to search the document."),
+        _tool_call_chunk(
+            _tool_call_delta(id="call_1", name="fake_search", arguments='{"question": "remaining color"}', index=0)
+        ),
+        _tool_call_chunk(),  # oMLX's closing chunk: empty delta keys, finish_reason set
+    ]
+    round_two = [
+        _chunk(content="The remaining color is index 0.", reasoning=None),
+        _tool_call_chunk(),  # trailing empty chunk, as oMLX sends after finish_reason
+    ]
+    service, sent = _build_service_rounds([round_one, round_two])
+
+    chunks = await _collect(service, _messages(), agent)
+
+    # The tool ran with the merged arguments and the framework context as first arg.
+    assert received == [(None, "remaining color")]
+    # Round two's request carries the assistant tool-call turn and its result.
+    assert sent[1][-2]["role"] == "assistant"
+    assert sent[1][-2]["content"] == ""
+    assert sent[1][-2]["reasoning_content"] == "I need to search the document."
+    assert sent[1][-2]["tool_calls"] == [
+        {
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "fake_search", "arguments": '{"question": "remaining color"}'},
+        }
+    ]
+    assert sent[1][-1] == {"role": "tool", "tool_call_id": "call_1", "content": "SEARCH_RESULT"}
+    # The second round's deltas are surfaced to the caller unchanged.
+    assert chunks[0]["choices"][0]["delta"]["reasoning_content"] == "I need to search the document."
+    assert chunks[3]["choices"][0]["delta"]["content"] == "The remaining color is index 0."
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_merges_tool_call_fragments_keyed_by_index() -> None:
+    """Test that argument fragments from parallel tool calls are merged by index.
+
+    oMLX can interleave fragments of two in-flight calls, keyed by the ``index``
+    it assigns each. The adapter must merge fragments per key, execute both calls
+    in index order, and send the tool results back in that same order.
+    """
+    received: list[tuple] = []
+    agent = _agent_with_tools([_fake_search_tool(received)])
+
+    round_one = [
+        _tool_call_chunk(_tool_call_delta(id="call_0", name="fake_search", arguments='{"question": "', index=0)),
+        _tool_call_chunk(_tool_call_delta(id="call_1", name="fake_search", arguments='{"question": "second"}', index=1)),
+        _tool_call_chunk(_tool_call_delta(id=None, name="", arguments="first\"}", index=0)),  # continuation of call_0
+    ]
+    round_two = [_chunk(content="Both done.", reasoning=None)]
+    service, sent = _build_service_rounds([round_one, round_two])
+
+    await _collect(service, _messages(), agent)
+
+    assert received == [(None, "first"), (None, "second")]
+    assert sent[1][-3]["role"] == "assistant"
+    assert [call["id"] for call in sent[1][-3]["tool_calls"]] == ["call_0", "call_1"]
+    assert sent[1][-3]["tool_calls"][0]["function"]["arguments"] == '{"question": "first"}'
+    assert sent[1][-3]["tool_calls"][1]["function"]["arguments"] == '{"question": "second"}'
+    assert sent[1][-2] == {"role": "tool", "tool_call_id": "call_0", "content": "SEARCH_RESULT"}
+    assert sent[1][-1] == {"role": "tool", "tool_call_id": "call_1", "content": "SEARCH_RESULT"}
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_falls_back_to_last_seen_index_without_delta_index() -> None:
+    """Test that fragments without an ``index`` continue the call seen last.
+
+    Some servers omit the index on tool-call fragments; the adapter then merges
+    each fragment into the call whose id was seen last, instead of starting a new
+    call per fragment.
+    """
+    received: list[tuple] = []
+    agent = _agent_with_tools([_fake_search_tool(received)])
+
+    fragment_a = SimpleNamespace(id="call_1", function=SimpleNamespace(name="fake_search", arguments='{"question": "a'))
+    fragment_b = SimpleNamespace(id=None, function=SimpleNamespace(name="", arguments="b\"}"))
+    round_one = [_tool_call_chunk(fragment_a), _tool_call_chunk(fragment_b)]
+    round_two = [_chunk(content="Done.", reasoning=None)]
+    service, sent = _build_service_rounds([round_one, round_two])
+
+    await _collect(service, _messages(), agent)
+
+    assert received == [(None, "ab")]
+    assert sent[1][-2]["role"] == "assistant"
+    assert sent[1][-2]["tool_calls"][0]["id"] == "call_1"
+    assert sent[1][-2]["tool_calls"][0]["function"]["arguments"] == '{"question": "ab"}'
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_raises_when_the_model_requests_an_unknown_tool() -> None:
+    """Test that a tool name the agent does not carry raises, and is not swallowed.
+
+    The error must surface to the caller: ``stream_chat`` logs and re-raises, so
+    the SSE layer can turn it into an ``error`` event instead of a silent stop.
+    """
+    received: list[tuple] = []
+    agent = _agent_with_tools([_fake_search_tool(received)])
+
+    round_one = [
+        _tool_call_chunk(_tool_call_delta(id="call_1", name="unknown_tool", arguments='{"question": "x"}', index=0)),
+    ]
+    service, _sent = _build_service_rounds([round_one])
+
+    with pytest.raises(ValueError, match="unknown_tool"):
+        await _collect(service, _messages(), agent)
+
+    assert received == []
 
 
 if __name__ == "__main__":

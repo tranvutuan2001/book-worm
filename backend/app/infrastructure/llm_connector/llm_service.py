@@ -6,6 +6,7 @@ and text embeddings by communicating with oMLX via its OpenAI-compatible API.
 """
 
 import inspect
+import json
 import logging
 from typing import Any, AsyncGenerator, Callable, Dict, List
 from langfuse.openai import AsyncOpenAI
@@ -119,9 +120,14 @@ class LLMService:
         Yields:
             Dictionaries in OpenAI streaming format with delta content and,
             when the model is thinking, ``reasoning_content`` on each delta.
+
+        When the model asks for a tool instead of answering, the tool is executed
+        and its result is appended to the conversation; a new round is streamed.
+        This repeats until the model produces a round with no tool calls, which
+        carries the final answer.
         """
         # Build messages for the OpenAI API
-        messages: list[dict[str, str]] = []
+        messages: list[dict[str, object]] = []
 
         # Add system prompt
         messages.append({
@@ -157,39 +163,125 @@ class LLMService:
         if domain_agent.tools:
             tools_param = self._build_tool_definitions(domain_agent.tools)
 
-        # Call the OpenAI API with streaming
+        # Call the OpenAI API with streaming, handling tool calls
         try:
-            stream = await self._client.chat.completions.create(
-                model=app_setting.chat_model,
-                messages=messages,
-                max_tokens=app_setting.chat_max_tokens,
-                temperature=domain_agent.model_settings.temperature,
-                tools=tools_param,
-                # The thinking level is sent explicitly on every request as oMLX's
-                # top-level ``reasoning_effort``, so behaviour is deterministic and
-                # independent of the server's own default. Only this one mechanism is
-                # ever sent — no ``enable_thinking`` / ``chat_template_kwargs`` — so
-                # conflicting settings are impossible by construction.
-                reasoning_effort=domain_agent.model_settings.thinking_level.value,
-                stream=True,
-            )
+            # The model may answer with a tool call instead of text. Each round
+            # streams one completion; when the model asks for a tool, the result
+            # is appended to the conversation and a new round is streamed, until
+            # the model produces a round with no tool calls — the final answer.
+            while True:
+                stream = await self._client.chat.completions.create(
+                    model=app_setting.chat_model,
+                    messages=messages,
+                    max_tokens=app_setting.chat_max_tokens,
+                    temperature=domain_agent.model_settings.temperature,
+                    tools=tools_param,
+                    # The thinking level is sent explicitly on every request as oMLX's
+                    # top-level ``reasoning_effort``, so behaviour is deterministic and
+                    # independent of the server's own default. Only this one mechanism is
+                    # ever sent — no ``enable_thinking`` / ``chat_template_kwargs`` — so
+                    # conflicting settings are impossible by construction.
+                    reasoning_effort=domain_agent.model_settings.thinking_level.value,
+                    stream=True,
+                )
 
-            # Yield chunks in OpenAI format. oMLX puts the model's reasoning in a
-            # dedicated ``reasoning_content`` field on each delta (the OpenAI SDK
-            # retains the non-standard field), separate from the answer in ``content``;
-            # read both fields here so no string parsing is needed downstream.
-            async for chunk in stream:
-                choice_delta = chunk.choices[0].delta
-                content = choice_delta.content if choice_delta.content else ""
-                # ``reasoning_content`` is a non-standard field oMLX adds to the
-                # delta; it is absent (attribute missing) on answer-only deltas.
-                reasoning = getattr(choice_delta, "reasoning_content", None)
+                # Accumulate the model's response and merge tool-call fragments:
+                # arguments can arrive across several deltas, keyed by the
+                # ``index`` the server assigns to each in-flight call.
+                assistant_content = ""
+                assistant_reasoning = ""
+                pending_tool_calls: dict[int, dict[str, str]] = {}
+                last_tool_call_index = 0
 
-                delta: dict[str, str] = {"content": content}
-                if reasoning:
-                    delta["reasoning_content"] = reasoning
+                async for chunk in stream:
+                    choice_delta = chunk.choices[0].delta
+                    content = choice_delta.content if choice_delta.content else ""
+                    # ``reasoning_content`` is a non-standard field oMLX adds to the
+                    # delta; it is absent (attribute missing) on answer-only deltas.
+                    reasoning = getattr(choice_delta, "reasoning_content", None)
 
-                yield {"choices": [{"delta": delta}]}
+                    # Accumulate for the message sent back on the next round
+                    if content:
+                        assistant_content += content
+                    if reasoning:
+                        assistant_reasoning += reasoning
+
+                    # Merge tool-call fragments into their call
+                    for tool_call_delta in getattr(choice_delta, "tool_calls", None) or []:
+                        index = getattr(tool_call_delta, "index", None)
+                        if index is None:
+                            # Servers that omit the index: a fragment continues the
+                            # call whose id was seen last.
+                            index = last_tool_call_index
+                        else:
+                            last_tool_call_index = int(index)
+                        call = pending_tool_calls.setdefault(
+                            index, {"id": "", "name": "", "arguments": ""}
+                        )
+                        if tool_call_delta.id:
+                            call["id"] = tool_call_delta.id
+                        function_delta = getattr(tool_call_delta, "function", None)
+                        if function_delta is not None:
+                            if function_delta.name:
+                                call["name"] += function_delta.name
+                            if function_delta.arguments:
+                                call["arguments"] += function_delta.arguments
+
+                    # Yield chunks in OpenAI format
+                    delta: dict[str, str] = {"content": content}
+                    if reasoning:
+                        delta["reasoning_content"] = reasoning
+
+                    yield {"choices": [{"delta": delta}]}
+
+                # If the model asked for tools, execute them, add the results to
+                # the conversation and stream the next round.
+                if pending_tool_calls:
+                    ordered_calls = [pending_tool_calls[i] for i in sorted(pending_tool_calls)]
+
+                    messages.append({
+                        "role": "assistant",
+                        "content": assistant_content,
+                        **({"reasoning_content": assistant_reasoning} if assistant_reasoning else {}),
+                        "tool_calls": [
+                            {
+                                "id": call["id"],
+                                "type": "function",
+                                "function": {"name": call["name"], "arguments": call["arguments"]},
+                            }
+                            for call in ordered_calls
+                        ],
+                    })
+
+                    for call in ordered_calls:
+                        tool_name = call["name"]
+                        tool_args = json.loads(call["arguments"]) if call["arguments"] else {}
+
+                        # Find and execute the tool
+                        tool_func = None
+                        for tool in domain_agent.tools:
+                            if getattr(tool, "__name__", "") == tool_name:
+                                tool_func = tool
+                                break
+
+                        if tool_func is None:
+                            raise ValueError(f"Tool '{tool_name}' not found")
+
+                        # Tools take the framework context as their first argument
+                        # (they do not read it); pass it explicitly.
+                        result = await tool_func(None, **tool_args)
+
+                        messages.append({
+                            "role": "tool",
+                            "tool_call_id": call["id"],
+                            "content": str(result),
+                        })
+
+                    # Continue the conversation with the tool results
+                    continue
+
+                # No tool calls: the model has produced its final answer
+                break
 
         except Exception as e:
             logger.error(f"OpenAI stream failed: {e}", exc_info=True)
