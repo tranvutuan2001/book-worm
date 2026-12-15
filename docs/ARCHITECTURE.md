@@ -20,14 +20,14 @@ Apple Silicon machine.
 | Part | Responsible for | Must not |
 |---|---|---|
 | `frontend/` | Presentation and interaction; the PDF editor and the PDF viewer, which run entirely in the browser | Call oMLX directly, or decide what an answer says |
-| `backend/` | Documents and their analysis, retrieval, prompts, answering, checking answers | Know which model or vendor is used |
+| `backend/` | Documents and their analysis, retrieval, prompts, answering, checking answers | Load or run models, or depend on a particular model outside its settings and `infrastructure/llm_connector/` |
 
 ## Contracts
 
 | From → to | Interface | Defined in |
 |---|---|---|
 | frontend → backend | `POST /upload`, `GET /documents`, `GET /documents/{name}/file`, `POST /documents/{name}/summarize`, `POST /ask` | `backend/app/api/dto/`, mirrored in `frontend/lib/schemas.ts` |
-| frontend → backend | `POST /ask/stream`, the same request as `/ask`, answered with server-sent events. The chat uses this one | `backend/app/api/route/chat.py`, mirrored in `frontend/lib/schemas.ts` |
+| frontend → backend | `POST /ask/stream`, the same request as `/ask`, answered with server-sent events. The chat uses this one | `backend/app/api/route/chat.py`, mirrored in `frontend/lib/schemas.ts` and read by `frontend/lib/event-stream.ts` |
 | backend → oMLX | `POST /v1/chat/completions`, `POST /v1/embeddings` | oMLX provides an OpenAI-compatible API on localhost:7001 |
 
 The `api-contract` skill describes how to change a contract.
@@ -46,15 +46,16 @@ The `api-contract` skill describes how to change a contract.
 
 | Event | Carries | Sent |
 |---|---|---|
-| `thought` | The next piece of the model's reasoning or of its draft answer | During step 3, any number of times |
+| `thought` | The next piece of the model's reasoning or of its draft answer. Often empty | During step 3, any number of times |
 | `verifying` | Nothing | Once, when step 4 starts |
 | `done` | The checked answer, the reasoning without the draft, and the citations | Last |
 | `error` | A fixed sentence that is safe to show | Last, instead of `done`, at any point |
 
 What must stay true:
 
-- Only the text in `done` is an answer. A draft is shown as working text, never as the answer, and is never
-  sent back to the model as context.
+- Only the text in `done` is an answer. A draft is shown as working text and never as the answer.
+- No draft goes back to the model with a later question. Requests are built from the message list, so text kept
+  from a failed stream is stored outside it.
 - A stream ends with exactly one `done` or `error`. If it closes without one, it has failed, and the frontend
   says so.
 - After the stream has started, every failure is an `error` event, because the status 200 has already been sent.
@@ -68,6 +69,7 @@ What must stay true:
 | Generated summaries | `backend/pdf/` | |
 | Conversations | Browser memory only | The client sends the whole conversation with each question |
 | Traces | Langfuse on this machine | Contain questions and document text |
+| Logs | `logs/` in the folder the backend was started from, so `backend/logs/` in real use. `start-app` also keeps its own in `.claude/skills/start-app/scripts/.running/` until it stops the app | Contain section summaries, and questions and answers from `/ask` |
 
 There is no database. Analysis files are valid only for the chunking settings and embedding model that
 produced them.
@@ -78,6 +80,21 @@ Nothing is deployed, and a push to `main` builds or publishes nothing (decision 
 The backend and frontend run on the same machine, either as local processes or as containers that
 `docker-compose.yaml` builds from `backend/Dockerfile` and `frontend/Dockerfile` and publishes on ports
 8000 and 3000. Images are built on this machine and pushed nowhere.
+
+Two skills start the local processes (decision 10):
+
+| | `start-app` | `run-app` |
+|---|---|---|
+| For | The user's own use | Trying, testing and reviewing |
+| Documents | The user's library | Temporary, deleted when it stops |
+| Ports | 8000 and 3000 on 127.0.0.1 | Any free ports |
+
+`start-app` imports its process handling from `run-app/scripts/app_stack.py`. No automated check covers either
+script, so try both after a change to that file.
+
+The backend finds oMLX through `LLM_SERVER_URL`. Its default, `host.docker.internal`, is meant for a backend in a
+container, so both skills set it: `start-app` to localhost:7001 unless the user's environment names another
+address, and `run-app` to the stand-in model or to localhost:7001.
 
 ## Decisions
 
@@ -95,6 +112,7 @@ names the decision that replaced it.
 | 7 | 2026-12-14 | Remove the build and deploy pipeline: the GitHub Actions workflows that built the images and pushed them to Docker Hub, and `deployment/` (ArgoCD, Kubernetes manifests, kind scripts, Envoy Gateway, kube-prometheus). Keep the Dockerfiles, their `.dockerignore` files and `docker-compose.yaml` for running on this machine. Replaces 1 | Asked for by the user. Everything runs on one Apple Silicon machine, so a cluster, a gateway and an image registry were more to run and keep working than the product needs, and the backend image had not built since 2026-05-02 | Building, publishing or deploying anything on a push to `main`; images leaving this machine; running the suite on a cluster or across machines without a new decision |
 | 8 | 2026-12-15 | In a streamed answer, reasoning and draft are both `thought` events, `verifying` marks the start of the check, and only `done` carries an answer. The `message` event is removed | The user wants to watch the work but get only the checked answer as the message. The client cannot tell by itself when the draft ends, because `thought` events also pause during tool calls | Showing or storing a draft as the answer; a second event that carries answer text |
 | 9 | 2026-12-15 | Delete the llm-server code, which decision 2 took out of use but left in the repository | Nothing depends on it, and it kept checks, skills and rules alive for a service that does not run. Git history has the code | Falling back to our own model server without a new decision |
+| 10 | 2026-12-15 | Start the app for real use and for trying it out with two separate commands, `start-app` and `run-app`. They share process handling, not options. `start-app` listens on 127.0.0.1 only and stops only processes it can prove it started | No wrong option can point a test at the user's documents (decision 6), and no other machine can reach them (decision 5) | A `run-app` option for the real library; stopping processes by name; a port that other machines can reach |
 
 ## Deviations
 
@@ -104,13 +122,16 @@ The images and `docker-compose.yaml` were not built or run.
 
 | Deviation | Consequence |
 |---|---|
-| `python main.py` and `docker-compose.yaml` open the backend on every network interface, it has no login, and it accepts requests from any web origin | Other machines on the same network can list, read and add documents, and so can a web page the user has open, unless the browser blocks it. This breaks decision 5 |
+| The backend has no login and accepts requests from any web origin. `python main.py` and `docker-compose.yaml` also open it on every network interface | A web page the user has open can list, read and add documents, unless the browser blocks it. With `main.py` or the containers, other machines on the same network can too. This breaks decision 5 |
+| Nothing in the code keeps traces on this machine. Where they go depends only on Langfuse's own environment variables, and its SDK uses the hosted service when no address is set | With Langfuse keys but no address in the environment, questions and document text leave this machine. This breaks decision 5 |
+| The backend logs section summaries, and questions and answers from `/ask` | Whoever shares a log, or an agent that reads one, takes document text off this machine |
 | `backend/Dockerfile` copies a `requirements.txt` that was removed on 2026-05-02 and uses Python 3.11, while the Pipfile needs 3.13 | The backend image cannot be built |
+| `backend/Pipfile` and its lockfile do not list `langfuse`, which the backend imports when it starts | A virtualenv created from them cannot start the backend. It works today only where the package was installed by hand |
 | `frontend/next.config.ts` was removed, but `frontend/Dockerfile` needs its `standalone` output | The frontend image probably cannot be built; the React Compiler is off |
 | A document is identified by its uploaded file name plus the time in seconds, and that is also its folder name | A crafted name is stored outside the library, and two uploads in the same second overwrite each other |
 | Analysis runs inside the web process, and its result is inferred from which files exist | A failed or interrupted analysis looks like one that is still running, forever |
+| The chat does not tie a running answer to the document it was asked about | If the user switches documents while waiting, the answer lands in the other document's chat and goes to the model with the next question there |
 | Analysis files do not record the settings and model that produced them | After a change to either, old documents give wrong results without an error |
 | `docker-compose.yaml` gives the backend no volume, and `backend/.dockerignore` leaves out `0_data/` but not `pdf/` | Once the image builds, documents uploaded to the backend container are lost when it is recreated, and the image carries a copy of the generated summaries in `backend/pdf/` |
 | Backend services import infrastructure directly, and the domain has no Protocols | Decision 4 does not hold in the backend |
-| The backend does not send `verifying` yet, the route and the frontend still handle `message`, and the frontend loses events that arrive in two pieces and does not notice a stream without a final event | Decision 8 does not hold yet: the chat never says that an answer is being checked, and an answer can be lost without an error. Stories S1 to S3 of `plans/2026-12-15-streaming-fixes-and-llm-server-removal.md` fix it |
-| `llm-server/` is still in the repository, and skills, scripts and both `CLAUDE.md` files describe it as running | Decision 9 does not hold yet: agents are told to use a service that does not exist. Story S6 of the same plan fixes it |
+| `backend/README.md` still describes the backend loading models itself, and `backend/Pipfile` still installs `mlx`, `mlx-lm`, `mlx-vlm`, `torch` and `transformers`, which no backend code imports | Contradicts decision 2. The README leads to downloads and settings that nothing uses, and `mlx-metal` is only for macOS, so it also stands in the way of the backend image |

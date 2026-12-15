@@ -17,22 +17,22 @@ stream keeps what it had shown. The `start-app` skill starts Book Worm and touch
 product answers questions.
 
 ## Acceptance criteria
-- [ ] AC1: The user asks a question and the answer arrives in pieces of any size, including an event or a
+- [x] AC1: The user asks a question and the answer arrives in pieces of any size, including an event or a
   multi-byte character cut in two. Now: the cut event is dropped, and a cut `done` means no answer ever
   appears. Should: the full answer and its citations always appear. If the connection closes without a
   final event, the user sees an error instead of nothing.
-- [ ] AC2: The model finishes its draft and the product checks it. Now: the thought box stays on
+- [x] AC2: The model finishes its draft and the product checks it. Now: the thought box stays on
   "Thinking…" and nothing says a check is running. Should: the box reads "Thought for Ns" and
   "Verifying answer…" shows until the final answer or an error appears. Until then the draft can be read in
   the collapsible box, and it is never shown as the answer.
-- [ ] AC3: The stream fails halfway. Now: everything streamed so far disappears and only the error is shown.
+- [x] AC3: The stream fails halfway. Now: everything streamed so far disappears and only the error is shown.
   Should: the text streamed so far stays available in the chat together with the error message, and the user
   can ask another question.
 - [ ] AC4: Someone follows the `start-app` skill. Now: the backend does not start, and every `uvicorn` and
   `next dev` process on the machine is killed. Should: backend and frontend answer on ports 8000 and 3000,
   only on this machine, and stopping them stops only what the skill started. If a port is taken, it says so
   instead of killing the other process.
-- [ ] AC5: `llm-server/` holds no tracked files, no skill, script or document presents it as a live service,
+- [x] AC5: `llm-server/` holds no tracked files, no skill, script or document presents it as a live service,
   and every check passes.
 
 ## Out of scope
@@ -202,3 +202,18 @@ suites (they need running servers and a loaded model).
   Start and stop were checked on spare ports with empty storage, and the port-taken case on the real ones.
 - **A failed start prints the backend's log only up to "Uvicorn running on" (S5).** Nothing about a request is
   written before that line in uvicorn 0.46.0. Check it again when uvicorn is upgraded.
+
+## Review
+Done on 2026-12-15 at `a856354`, after all checks passed.
+
+- **Real model:** `test_ask_stream.py` 2 passed, `test_llm_server_integration.py` 4 passed. Two questions asked three
+  times each by hand: the answers were right, or said that the document does not hold the answer, and `verifying`
+  came 3 to 7 seconds before `done`.
+- **Browser and API, stand-in model:** AC1, AC2 and AC3 were seen to work.
+- **AC4 stays open** until `start-app` has been started on ports 8000 and 3000, which the user's sandbox held.
+- **Confirmed by a second reviewer, and there before this plan:** nothing shows between sending a question and the
+  first text; an answer lands in the other document's chat after a switch (S4 adds its streamed text when it
+  fails); a hanging model gives no message and no way to stop; citations do nothing below 1024 px; stream errors do
+  not name the cause; a late model failure gives an answer without citations and without a warning; `/ask` errors and
+  `GET /documents` show disk paths; names such as `../` are not refused, and a PDF uploaded under such a name is stored
+  outside the library; an unreadable PDF stays on "processing".
