@@ -5,8 +5,9 @@ This module provides a unified interface for chat completions (with tool-calling
 and text embeddings by communicating with oMLX via its OpenAI-compatible API.
 """
 
+import inspect
 import logging
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator, Callable, Dict, List
 from langfuse.openai import AsyncOpenAI
 from pydantic_ai import Agent as PydanticAgent
 from pydantic_ai.models.openai import OpenAIModel
@@ -151,6 +152,11 @@ class LLMService:
                 "content": message_list[-1].content
             })
 
+        # Build tool definitions for the API
+        tools_param = None
+        if domain_agent.tools:
+            tools_param = self._build_tool_definitions(domain_agent.tools)
+
         # Call the OpenAI API with streaming
         try:
             stream = await self._client.chat.completions.create(
@@ -158,6 +164,7 @@ class LLMService:
                 messages=messages,
                 max_tokens=app_setting.chat_max_tokens,
                 temperature=domain_agent.model_settings.temperature,
+                tools=tools_param,
                 # The thinking level is sent explicitly on every request as oMLX's
                 # top-level ``reasoning_effort``, so behaviour is deterministic and
                 # independent of the server's own default. Only this one mechanism is
@@ -188,7 +195,54 @@ class LLMService:
             logger.error(f"OpenAI stream failed: {e}", exc_info=True)
             raise
 
+    def _build_tool_definitions(self, tools: list[Callable]) -> list[dict[str, object]]:
+        """Convert Python callables to OpenAI tool definitions."""
+        from docstring_parser import parse
 
+        schemas = []
+        for tool in tools:
+            doc = parse(tool.__doc__ or "")
+            sig = inspect.signature(tool)
+
+            properties: dict[str, dict[str, str]] = {}
+            required: list[str] = []
+
+            for name, param in sig.parameters.items():
+                if name == "ctx":  # Skip Pydantic AI context
+                    continue
+
+                param_doc = next((p for p in doc.params if p.arg_name == name), None)
+
+                # Basic type mapping
+                p_type = "string"
+                if param.annotation == float or param.annotation == int:
+                    p_type = "number"
+                elif param.annotation == bool:
+                    p_type = "boolean"
+                elif param.annotation == list or param.annotation == list[str]:
+                    p_type = "array"
+
+                properties[name] = {
+                    "type": p_type,
+                    "description": param_doc.description if param_doc else ""
+                }
+                if param.default is inspect.Parameter.empty:
+                    required.append(name)
+
+            schema: dict[str, object] = {
+                "type": "function",
+                "function": {
+                    "name": tool.__name__,
+                    "description": doc.short_description or "",
+                    "parameters": {
+                        "type": "object",
+                        "properties": properties,
+                        "required": required
+                    }
+                }
+            }
+            schemas.append(schema)
+        return schemas
 
     async def embed_text(self, text: str, model: str | None = None, *args, **kwargs) -> list[float]:
         """
