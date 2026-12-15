@@ -92,7 +92,7 @@ used for checking is committed:
     of the route shows `verifying` reaching the client. An API test in `api_test/` covers the order (run in
     Integrate, needs the real model). `curl -N` against a `run-app` copy with `slow 8` shows `verifying` well
     before `done`.
-- [ ] S2 frontend: the client reads the stream correctly wherever the network cuts it
+- [x] S2 frontend: the client reads the stream correctly wherever the network cuts it
   - Covers: AC1
   - After: none
   - Size: 2 files, about 120 lines
@@ -110,7 +110,8 @@ used for checking is committed:
   - Size: 3 files, about 80 lines, half of them removed
   - Scope: `verifying` sets "Thought for Ns", collapses the box unless the user has toggled it, and shows
     "Verifying answer…" as a status that screen readers announce. The indicator also shows when no `thought`
-    came. `message` goes, with its schema, callback and the separate streamed-answer text in `page.tsx`.
+    came. The backend also sends `thought` events with an empty `delta`, so whether there is a thought is judged
+    by its text, not by an event having arrived. `message` goes, with its schema, callback and the separate streamed-answer text in `page.tsx`.
   - Done when: in the browser with `slow 8`, the box reads "Thinking…" while the draft arrives, then "Thought for
     Ns" with "Verifying answer…" until the answer replaces it. The draft can be opened in the box during the
     check and never appears as the answer. With `down` during the check, the indicator gives way to the error.
@@ -119,8 +120,8 @@ used for checking is committed:
   - After: S3
   - Size: 2 to 4 files, about 70 lines
   - Scope: an `error` event and a failed `sendStreamingMessage` are handled the same way. The chat keeps one
-    message with the streamed text in the thought box and the error as its content. No box when nothing was
-    streamed. The text is for display only (see the last contract rule), so it does not go into `reasoning`.
+    message with the streamed text in the thought box and the error as its content. No box when no text was
+    streamed (empty `thought` deltas do not count). The text is for display only (see the last contract rule), so it does not go into `reasoning`.
   - Done when: in the browser, the streamed text can still be opened next to the error after `down` during the
     check and after a connection cut halfway through the draft. After `normal`, the next question is answered,
     and its request body holds the error text for the failed turn, as today, but not the streamed text.
@@ -183,3 +184,6 @@ suites (they need running servers and a loaded model).
   good would take about ten more lines in S4 and no contract change.
 - **The untracked files in `llm-server/` are already gone.** The user approved deleting `models/`, `.env` and
   `local_test.py` on 2026-12-15, and that was done the same day. Nothing is left to protect with an ignore rule.
+- **What the user reads when a stream fails (S2).** A stream that ends without a valid final event, or breaks,
+  gives "The answer did not arrive completely. Please ask again." A request that never starts gives "Your question
+  could not be sent. Please try again." An unreadable `thought` is skipped, so it cannot cost the user the answer.

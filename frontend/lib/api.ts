@@ -13,6 +13,7 @@ import {
   ErrorEvent,
   ErrorEventSchema,
 } from '@/lib/schemas';
+import { readEventStream } from '@/lib/event-stream';
 
 // PDF viewer URL helper
 export function getPDFUrl(documentName: string): string {
@@ -82,79 +83,68 @@ interface StreamingMessageCallbacks {
   onError: (event: ErrorEvent) => void;
 }
 
+// The page shows these sentences to the user. The technical reason goes into the error's cause.
+const QUESTION_NOT_SENT = 'Your question could not be sent. Please try again.';
+const ANSWER_INCOMPLETE = 'The answer did not arrive completely. Please ask again.';
+
+/**
+ * Asks a question and reports the answer through the callbacks while it arrives. Resolves only after one
+ * valid `done` or `error` event was delivered, and otherwise rejects with a sentence for the user.
+ */
 export async function sendStreamingMessage(
   request: Conversation,
   callbacks: StreamingMessageCallbacks
 ): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/ask/stream`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(request),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to start stream: ${response.statusText}`);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/ask/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(request),
+    });
+  } catch (error) {
+    throw new Error(QUESTION_NOT_SENT, { cause: error });
   }
 
-  const reader = response.body?.getReader();
-  if (!reader) {
-    throw new Error('Response body is not readable');
+  if (!response.ok || !response.body) {
+    throw new Error(QUESTION_NOT_SENT, { cause: `HTTP status ${response.status}` });
   }
-
-  const decoder = new TextDecoder();
-  let currentEvent: 'thought' | 'message' | 'done' | 'error' | null = null;
 
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value, { stream: true });
-      const lines = chunk.split('\n');
-
-      for (const line of lines) {
-        if (line.startsWith('event: ')) {
-          const eventType = line.substring(7).trim();
-          if (
-            eventType === 'thought' ||
-            eventType === 'message' ||
-            eventType === 'done' ||
-            eventType === 'error'
-          ) {
-            currentEvent = eventType;
-          }
-        } else if (line.startsWith('data: ')) {
-          const dataStr = line.substring(6).trim();
-          if (!currentEvent) continue;
-
-          try {
-            const data = JSON.parse(dataStr);
-
-            if (currentEvent === 'thought') {
-              const parsed = ThoughtEventSchema.parse(data);
-              callbacks.onThought(parsed.delta);
-            } else if (currentEvent === 'message') {
-              const parsed = MessageEventSchema.parse(data);
-              callbacks.onMessage(parsed.delta);
-            } else if (currentEvent === 'done') {
-              const parsed = DoneEventSchema.parse(data);
-              callbacks.onDone(parsed);
-            } else if (currentEvent === 'error') {
-              const parsed = ErrorEventSchema.parse(data);
-              callbacks.onError(parsed);
-            }
-          } catch (err) {
-            // Skip malformed events
-            console.error('Failed to parse SSE event:', err);
-          }
-
-          currentEvent = null;
-        }
+    for await (const { name, data } of readEventStream(response.body)) {
+      if (name === 'thought') {
+        deliverDelta(ThoughtEventSchema, data, callbacks.onThought);
+      } else if (name === 'message') {
+        deliverDelta(MessageEventSchema, data, callbacks.onMessage);
+      } else if (name === 'done') {
+        callbacks.onDone(DoneEventSchema.parse(JSON.parse(data)));
+        return;
+      } else if (name === 'error') {
+        callbacks.onError(ErrorEventSchema.parse(JSON.parse(data)));
+        return;
       }
     }
-  } finally {
-    reader.releaseLock();
+  } catch (error) {
+    throw new Error(ANSWER_INCOMPLETE, { cause: error });
   }
+
+  throw new Error(ANSWER_INCOMPLETE, { cause: 'The stream closed without a done or error event' });
+}
+
+// A delta is working text, so one that cannot be read is skipped and does not cost the user the answer.
+function deliverDelta(
+  schema: typeof ThoughtEventSchema | typeof MessageEventSchema,
+  data: string,
+  onDelta: (delta: string) => void
+): void {
+  let delta: string;
+  try {
+    delta = schema.parse(JSON.parse(data)).delta;
+  } catch (error) {
+    console.error('Skipped an unreadable stream event:', error);
+    return;
+  }
+  onDelta(delta);
 }
