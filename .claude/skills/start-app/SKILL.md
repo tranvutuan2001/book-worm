@@ -14,14 +14,17 @@ python3 $APP start      # returns when both answer, usually within a minute
 python3 $APP stop
 ```
 
-Then open http://localhost:3000. The backend is at http://localhost:8000. Both answer only on this machine, and
-they keep running until `stop`, also after the session ends.
+Then open http://localhost:3000. The backend is at http://localhost:8000. Both keep running until `stop`, also
+after the session ends.
+
+Both listen on 0.0.0.0, so the app also works from a Docker sandbox that publishes ports 8000 and 3000. Started
+directly on the user's machine, other devices on the network can reach it too, and there is no login.
 
 Do not stop the app while a document is still being read: reading is not resumed, and the document would stay
 "processing".
 
-Reading documents and answering questions needs oMLX on localhost:7001. The script does not start or stop it.
-Set `LLM_SERVER_URL` to use another address on this machine.
+Reading documents and answering questions needs oMLX on port 7001 of the user's machine. The script finds it from
+a sandbox too, and does not start or stop it. Set `LLM_SERVER_URL` to use another address on that machine.
 
 ## Logs
 

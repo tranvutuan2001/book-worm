@@ -32,7 +32,7 @@ the real model, only two questions were tried on 2026-12-15, three times each.
 | [Summarise a document](#summarise-a-document) | API only | Not verified |
 | [Write a document and export it as PDF](#write-a-document-and-export-it-as-pdf) | PDF Editor | Partly working |
 | [API for developers](#api-for-developers) | API | Partly working |
-| [Start and stop the app](#start-and-stop-the-app) | Claude Code | Not verified |
+| [Start and stop the app](#start-and-stop-the-app) | Claude Code | Partly working |
 
 - **Available:** somebody has seen it work.
 - **Partly working:** the main use was seen working, but a Blocker or Major issue affects it.
@@ -125,12 +125,16 @@ Limits:
 
 ### Start and stop the app
 
-**Not verified.** If you use Claude Code, you can ask it to start Book Worm with your own documents and to stop
-it again (the `start-app` skill). The app can then be reached from this machine only, and stopping it ends only
-what the skill started. If port 8000 or 3000 is in use, it says so and starts nothing.
+**Partly working.** If you use Claude Code, you can ask it to start Book Worm with your own documents and to stop
+it again (the `start-app` skill). Stopping it ends only what the skill started. If port 8000 or 3000 is in use,
+it says so and starts nothing.
 
-Starting and stopping were seen working on other ports with empty storage. A start on ports 8000 and 3000 has
-not been seen yet.
+In a Docker sandbox, it was seen to start on ports 8000 and 3000, and both could be opened from the user's
+machine. Started directly on the machine, it has not been checked on those ports yet.
+
+Limits:
+- Only in the sandbox is the app limited to this machine. Started directly on your machine, it can be reached
+  from other devices on your network, without a login.
 
 ## Known issues
 
@@ -145,8 +149,8 @@ Users cannot reach their goal, lose work, or their documents are at risk. All co
   chat of the other document, without the question. They are then sent along with your next question there. If
   the answer fails, the text written so far appears there too.
 - **Whole app:** Your documents are not protected from others.
-  - Started with `python main.py` or docker-compose, the API can be reached without a login from other devices
-    on your network. (Seen in the setup, not tried)
+  - Started with `python main.py`, docker-compose, or `start-app` directly on your machine, the API can be
+    reached without a login from other devices on your network. (Seen in the setup, not tried)
   - The API tells browsers to accept requests from any website. (Seen in its replies, not tried from a website)
   - Names containing `../` are not refused. A PDF uploaded under such a name is stored outside the document
     library and can be asked about.
@@ -234,7 +238,7 @@ What changed for users, newest first.
 - **Document Chat:** When an answer fails halfway, the text written so far now stays next to the error, and you
   can ask the next question.
 - **Starting the app:** You can now ask Claude Code to start Book Worm for your own use and to stop it again.
-  This has not been checked on ports 8000 and 3000 yet.
+  Started directly on your machine, this has not been checked on ports 8000 and 3000 yet.
 - **Correction:** This record still said that no question is answered. Questions are answered.
 
 ### 2026-12-13

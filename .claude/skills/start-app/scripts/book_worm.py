@@ -23,9 +23,10 @@ from app_stack import REAL_MODEL, Stack, StackError, repository_root  # noqa: E4
 
 # Not in the temporary directory, where run-app looks for old copies and stops them.
 RUN_DIRECTORY = HERE / ".running"
-HOST = "127.0.0.1"
+HOST = "0.0.0.0"  # so that the ports a Docker sandbox publishes reach the app
 BACKEND_PORT = 8000
 FRONTEND_PORT = 3000
+MODEL_PORT = 7001
 
 
 class RealStack(Stack):
@@ -94,9 +95,10 @@ def start(_: argparse.Namespace) -> None:
     if subprocess.run(["pipenv", "--venv"], cwd=root / "backend", capture_output=True, check=False).returncode:
         raise StackError("backend has no virtualenv; run `pipenv install` in backend/")
 
-    # The backend's own default model address only works inside a container. The user's shell and backend/.env,
-    # which `pipenv run` loads, can still change it.
-    backend_environment = {"LLM_SERVER_URL": f"{REAL_MODEL}/v1"} | os.environ | {"KMP_DUPLICATE_LIB_OK": "TRUE"}
+    # In a sandbox oMLX is not on localhost, and the backend's own default address reaches it. The user's shell and
+    # backend/.env, which `pipenv run` loads, can still change it.
+    model = {"LLM_SERVER_URL": f"{REAL_MODEL}/v1"} if accepts_connections(MODEL_PORT) else {}
+    backend_environment = model | os.environ | {"KMP_DUPLICATE_LIB_OK": "TRUE"}
     backend_url, frontend_url = f"http://localhost:{BACKEND_PORT}", f"http://localhost:{FRONTEND_PORT}"
 
     RUN_DIRECTORY.mkdir()
@@ -108,7 +110,7 @@ def start(_: argparse.Namespace) -> None:
                                 "--port", str(BACKEND_PORT), "--log-level", "info"],
                     root / "backend", backend_environment, BACKEND_PORT)
         stack.wait_for("backend", f"{backend_url}/openapi.json", 60)
-        # Not `npm run dev`: it listens on all interfaces, and its command line lacks the port `stop` looks for.
+        # Not `npm run dev`: its command line lacks the port `stop` looks for.
         stack.start("frontend", [str(next_command), "dev", "-H", HOST, "-p", str(FRONTEND_PORT)],
                     root / "frontend", dict(os.environ), FRONTEND_PORT)
         stack.wait_for("frontend", frontend_url, 90)

@@ -87,14 +87,15 @@ Two skills start the local processes (decision 10):
 |---|---|---|
 | For | The user's own use | Trying, testing and reviewing |
 | Documents | The user's library | Temporary, deleted when it stops |
-| Ports | 8000 and 3000 on 127.0.0.1 | Any free ports |
+| Ports | 8000 and 3000 on 0.0.0.0 | Any free ports |
 
 `start-app` imports its process handling from `run-app/scripts/app_stack.py`. No automated check covers either
 script, so try both after a change to that file.
 
 The backend finds oMLX through `LLM_SERVER_URL`. Its default, `host.docker.internal`, is meant for a backend in a
-container, so both skills set it: `start-app` to localhost:7001 unless the user's environment names another
-address, and `run-app` to the stand-in model or to localhost:7001.
+container. `start-app` sets it to localhost:7001 if something answers there and otherwise, as in a Docker sandbox,
+leaves the default. An address in the user's environment wins. `run-app` sets it to the stand-in model or to
+localhost:7001.
 
 ## Decisions
 
@@ -112,7 +113,7 @@ names the decision that replaced it.
 | 7 | 2026-12-14 | Remove the build and deploy pipeline: the GitHub Actions workflows that built the images and pushed them to Docker Hub, and `deployment/` (ArgoCD, Kubernetes manifests, kind scripts, Envoy Gateway, kube-prometheus). Keep the Dockerfiles, their `.dockerignore` files and `docker-compose.yaml` for running on this machine. Replaces 1 | Asked for by the user. Everything runs on one Apple Silicon machine, so a cluster, a gateway and an image registry were more to run and keep working than the product needs, and the backend image had not built since 2026-05-02 | Building, publishing or deploying anything on a push to `main`; images leaving this machine; running the suite on a cluster or across machines without a new decision |
 | 8 | 2026-12-15 | In a streamed answer, reasoning and draft are both `thought` events, `verifying` marks the start of the check, and only `done` carries an answer. The `message` event is removed | The user wants to watch the work but get only the checked answer as the message. The client cannot tell by itself when the draft ends, because `thought` events also pause during tool calls | Showing or storing a draft as the answer; a second event that carries answer text |
 | 9 | 2026-12-15 | Delete the llm-server code, which decision 2 took out of use but left in the repository | Nothing depends on it, and it kept checks, skills and rules alive for a service that does not run. Git history has the code | Falling back to our own model server without a new decision |
-| 10 | 2026-12-15 | Start the app for real use and for trying it out with two separate commands, `start-app` and `run-app`. They share process handling, not options. `start-app` listens on 127.0.0.1 only and stops only processes it can prove it started | No wrong option can point a test at the user's documents (decision 6), and no other machine can reach them (decision 5) | A `run-app` option for the real library; stopping processes by name; a port that other machines can reach |
+| 10 | 2026-12-15 | Start the app for real use and for trying it out with two separate commands, `start-app` and `run-app`. They share process handling, not options. `start-app` stops only processes it can prove it started. It listens on 0.0.0.0, which the user chose later the same day; it was 127.0.0.1 only | No wrong option can point a test at the user's documents (decision 6). The user runs the app in a Docker sandbox, whose published ports reach it only on 0.0.0.0 | A `run-app` option for the real library; stopping processes by name |
 
 ## Deviations
 
@@ -122,7 +123,7 @@ The images and `docker-compose.yaml` were not built or run.
 
 | Deviation | Consequence |
 |---|---|
-| The backend has no login and accepts requests from any web origin. `python main.py` and `docker-compose.yaml` also open it on every network interface | A web page the user has open can list, read and add documents, unless the browser blocks it. With `main.py` or the containers, other machines on the same network can too. This breaks decision 5 |
+| The backend has no login and accepts requests from any web origin. `start-app`, `python main.py` and `docker-compose.yaml` also open it on every network interface | A web page the user has open can list, read and add documents, unless the browser blocks it. Other machines on the same network can too, except when `start-app` runs in the user's Docker sandbox, whose ports are open to this machine only. This breaks decision 5. For `start-app` the user chose this address (decision 10) |
 | Nothing in the code keeps traces on this machine. Where they go depends only on Langfuse's own environment variables, and its SDK uses the hosted service when no address is set | With Langfuse keys but no address in the environment, questions and document text leave this machine. This breaks decision 5 |
 | The backend logs section summaries, and questions and answers from `/ask` | Whoever shares a log, or an agent that reads one, takes document text off this machine |
 | `backend/Dockerfile` copies a `requirements.txt` that was removed on 2026-05-02 and uses Python 3.11, while the Pipfile needs 3.13 | The backend image cannot be built |
