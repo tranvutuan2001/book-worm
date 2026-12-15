@@ -100,8 +100,14 @@ unchanged.
     and a manual `curl` against a running backend shows `message` events arriving live,
     then a `done` event with the full message and citations.
 
-- [ ] **S2 frontend**: consume `POST /ask/stream` in the chat window — render the message
+- [x] **S2 frontend**: consume `POST /ask/stream` in the chat window — render the message
   as it streams in, show an error message if the stream fails.
+  - Covers: AC1 (live message display), AC2 (stream completes successfully), AC3
+    (error ends the stream), AC4 (conversation survives an error).
+  - After: S1 (needs the streaming endpoint to exist).
+  - Done when: `npm run lint` and `npx tsc --noEmit` pass in `frontend/`, and the
+    `run-app` skill shows the message being written out token by token. (The frontend has no
+    test runner; behaviour is verified in the browser per its CLAUDE.md.)
 
 ## Decisions
 
