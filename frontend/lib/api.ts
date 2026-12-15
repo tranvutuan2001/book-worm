@@ -7,7 +7,6 @@ import {
   UploadResponse,
   UploadResponseSchema,
   ThoughtEventSchema,
-  MessageEventSchema,
   DoneEvent,
   DoneEventSchema,
   ErrorEvent,
@@ -78,7 +77,8 @@ export async function listDocuments(): Promise<DocumentsResponse> {
 
 interface StreamingMessageCallbacks {
   onThought: (delta: string) => void;
-  onMessage: (delta: string) => void;
+  /** The draft is finished and is being checked. Called at most once, and never after the answer or an error. */
+  onVerifying: () => void;
   onDone: (event: DoneEvent) => void;
   onError: (event: ErrorEvent) => void;
 }
@@ -115,9 +115,9 @@ export async function sendStreamingMessage(
   try {
     for await (const { name, data } of readEventStream(response.body)) {
       if (name === 'thought') {
-        deliverDelta(ThoughtEventSchema, data, callbacks.onThought);
-      } else if (name === 'message') {
-        deliverDelta(MessageEventSchema, data, callbacks.onMessage);
+        deliverThought(data, callbacks.onThought);
+      } else if (name === 'verifying') {
+        callbacks.onVerifying();
       } else if (name === 'done') {
         callbacks.onDone(DoneEventSchema.parse(JSON.parse(data)));
         return;
@@ -133,18 +133,14 @@ export async function sendStreamingMessage(
   throw new Error(ANSWER_INCOMPLETE, { cause: 'The stream closed without a done or error event' });
 }
 
-// A delta is working text, so one that cannot be read is skipped and does not cost the user the answer.
-function deliverDelta(
-  schema: typeof ThoughtEventSchema | typeof MessageEventSchema,
-  data: string,
-  onDelta: (delta: string) => void
-): void {
+// A thought is working text, so one that cannot be read is skipped and does not cost the user the answer.
+function deliverThought(data: string, onThought: (delta: string) => void): void {
   let delta: string;
   try {
-    delta = schema.parse(JSON.parse(data)).delta;
+    delta = ThoughtEventSchema.parse(JSON.parse(data)).delta;
   } catch (error) {
     console.error('Skipped an unreadable stream event:', error);
     return;
   }
-  onDelta(delta);
+  onThought(delta);
 }

@@ -72,10 +72,6 @@ export const ThoughtEventSchema = z.object({
   delta: z.string(),
 });
 
-export const MessageEventSchema = z.object({
-  delta: z.string(),
-});
-
 export const DoneEventSchema = z.object({
   message: z.string(),
   reasoning: z.string().optional(),
@@ -89,7 +85,6 @@ export const ErrorEventSchema = z.object({
 });
 
 export type ThoughtEvent = z.infer<typeof ThoughtEventSchema>;
-export type MessageEvent = z.infer<typeof MessageEventSchema>;
 export type DoneEvent = z.infer<typeof DoneEventSchema>;
 export type ErrorEvent = z.infer<typeof ErrorEventSchema>;
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;

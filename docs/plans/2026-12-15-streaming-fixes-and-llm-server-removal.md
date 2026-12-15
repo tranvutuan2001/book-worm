@@ -104,7 +104,7 @@ used for checking is committed:
     time and cut at every position, and gets the same events each time. In the browser, an answer sent in small
     pieces appears with its citations, and a stream closed before its final event shows an error and frees the
     input.
-- [ ] S3 frontend: the chat shows when thinking ended and that the answer is being checked
+- [x] S3 frontend: the chat shows when thinking ended and that the answer is being checked
   - Covers: AC2
   - After: S1, S2
   - Size: 3 files, about 80 lines, half of them removed
@@ -154,9 +154,11 @@ used for checking is committed:
     oMLX. Where it only made sense inside llm-server (its settings, running MLX in the process, adding a
     provider), it goes.
   - Watch for: `SERVICES` in `check_conventions.py` has to stay a tuple.
+    `start-app/scripts/book_worm.py` imports `REAL_MODEL`, `Stack`, `StackError` and `repository_root` from
+    `app_stack.py`, so those names stay, and no check covers that script.
   - Done when: `git ls-files llm-server` prints nothing and the folder is gone from disk. `git grep -niE 'llm[-_ ]?server'` outside `docs/` finds only the
     `llm_server_url` setting, the API test named after it and general uses of "LLM server". `verify.sh all` passes
-    with backend and frontend only, and a `run-app` copy still starts.
+    with backend and frontend only, a `run-app` copy still starts, and `book_worm.py` still runs.
 
 S1 and S2 can be built side by side. S5 can run beside S1, but not beside a frontend check, because only one
 `next dev` can run in this checkout. S6 goes last and alone: it edits files in both services and the scripts that
@@ -187,3 +189,7 @@ suites (they need running servers and a loaded model).
 - **What the user reads when a stream fails (S2).** A stream that ends without a valid final event, or breaks,
   gives "The answer did not arrive completely. Please ask again." A request that never starts gives "Your question
   could not be sent. Please try again." An unreadable `thought` is skipped, so it cannot cost the user the answer.
+- **`start-app` has no command that prints logs (S5 review).** The backend logs section summaries, questions and
+  answers, so an agent that printed them would take document text off this machine (product rule 1).
+- **`stop` proves that a process is its own (S5 review).** A port number in the command line is not enough after a
+  restart, when the process id can belong to something else.

@@ -24,11 +24,10 @@ function nextMessageId(): string {
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [streamingText, setStreamingText] = useState<string>('');
   const [streamingThought, setStreamingThought] = useState<string>('');
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>('high');
   // null means the user has not toggled the thought block; it then follows the
-  // automatic behaviour (open while thinking, collapsed once the answer starts).
+  // automatic behaviour (open while thinking, collapsed once the check starts).
   const [thoughtOverride, setThoughtOverride] = useState<boolean | null>(null);
   const [thoughtSeconds, setThoughtSeconds] = useState<number | null>(null);
   const [conversationId, setConversationId] = useState<string>();
@@ -38,13 +37,11 @@ export default function Home() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   const [selectionId, setSelectionId] = useState(0);
-  // True when the model has produced an answer and it is being verified.
+  // True while the finished draft is being checked.
   const [isVerifying, setIsVerifying] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  // When the thinking phase started and whether the answer has begun, used to
-  // show how long the model thought before answering.
+  // When the first thought text arrived, used to show how long the model thought.
   const thinkStartRef = useRef<number | null>(null);
-  const answerStartedRef = useRef(false);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -52,24 +49,19 @@ export default function Home() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, streamingText, streamingThought]);
+  }, [messages, streamingThought, isVerifying]);
 
   const resetStreamingState = () => {
-    setStreamingText('');
     setStreamingThought('');
     setThoughtOverride(null);
     setThoughtSeconds(null);
     setIsVerifying(false);
     thinkStartRef.current = null;
-    answerStartedRef.current = false;
   };
 
   // The thought block is open while the model is thinking and collapses once
-  // the answer starts, unless the user has toggled it manually.
-  const thinkingOpen =
-    thoughtOverride !== null
-      ? thoughtOverride
-      : streamingThought.length > 0 && streamingText.length === 0;
+  // the check starts, unless the user has toggled it manually.
+  const thinkingOpen = thoughtOverride ?? !isVerifying;
 
   const thoughtLabel =
     thoughtSeconds !== null ? `Thought for ${thoughtSeconds}s` : 'Thinking…';
@@ -105,24 +97,19 @@ export default function Home() {
       // Call the streaming API
       await sendStreamingMessage(conversation, {
         onThought: (delta) => {
-          if (thinkStartRef.current === null) {
+          // The backend also sends empty deltas, which are not a thought yet.
+          if (delta && thinkStartRef.current === null) {
             thinkStartRef.current = Date.now();
           }
           setStreamingThought((prev) => prev + delta);
         },
-        onMessage: (delta) => {
-          // The first non-empty answer delta ends the thinking phase; capture how
-          // long the model thought. Empty leading deltas don't count as an answer.
-          if (delta && !answerStartedRef.current) {
-            answerStartedRef.current = true;
-            setIsVerifying(true);
-            if (thinkStartRef.current !== null) {
-              setThoughtSeconds(
-                Math.max(1, Math.round((Date.now() - thinkStartRef.current) / 1000))
-              );
-            }
+        onVerifying: () => {
+          setIsVerifying(true);
+          if (thinkStartRef.current !== null) {
+            setThoughtSeconds(
+              Math.max(1, Math.round((Date.now() - thinkStartRef.current) / 1000))
+            );
           }
-          setStreamingText((prev) => prev + delta);
         },
         onDone: (event) => {
           // Update conversation ID from response
@@ -149,7 +136,7 @@ export default function Home() {
           const errorMessage: Message = {
             id: nextMessageId(),
             role: 'assistant',
-            content: streamingText || `Sorry, I encountered an error: ${event.message}`,
+            content: `Sorry, I encountered an error: ${event.message}`,
             timestamp: Date.now(),
             reasoning: streamingThought || undefined,
           };
@@ -315,9 +302,15 @@ export default function Home() {
                         }}
                       />
                     ))}
-                    {isLoading && (streamingThought || streamingText) && (
+                    {isLoading && (
                       <div className="flex justify-start mb-4">
-                        <div className="max-w-[70%] rounded-2xl px-4 py-3 bg-white/90 backdrop-blur-sm border border-purple-200 shadow-sm">
+                        <div
+                          className={
+                            streamingThought || isVerifying
+                              ? 'max-w-[70%] rounded-2xl px-4 py-3 bg-white/90 backdrop-blur-sm border border-purple-200 shadow-sm'
+                              : undefined
+                          }
+                        >
                           {streamingThought && (
                             <ThinkingBlock
                               text={streamingThought}
@@ -326,24 +319,21 @@ export default function Home() {
                               label={thoughtLabel}
                             />
                           )}
-                          {streamingText && (
-                            <>
-                              <div className="text-sm leading-relaxed prose prose-sm max-w-none prose-headings:mt-3 prose-headings:mb-2 prose-p:my-2 prose-pre:my-2 prose-ul:my-2 prose-ol:my-2 text-gray-800">
-                                {streamingText}
-                              </div>
-                              {isVerifying && (
-                                <div className="mt-2 flex items-center gap-2 text-xs text-gray-500">
-                                  <div className="animate-spin">
-                                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24">
-                                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                    </svg>
-                                  </div>
-                                  <span>Verifying answer…</span>
+                          {/* Present from the start of the request, because screen readers
+                              announce only changes inside a status that already exists. */}
+                          <div role="status">
+                            {isVerifying && (
+                              <div className="flex items-center gap-2 text-xs text-gray-500">
+                                <div className="animate-spin" aria-hidden="true">
+                                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                  </svg>
                                 </div>
-                              )}
-                            </>
-                          )}
+                                <span>Verifying answer…</span>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
                     )}
