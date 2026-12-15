@@ -125,7 +125,7 @@ used for checking is committed:
   - Done when: in the browser, the streamed text can still be opened next to the error after `down` during the
     check and after a connection cut halfway through the draft. After `normal`, the next question is answered,
     and its request body holds the error text for the failed turn, as today, but not the streamed text.
-- [ ] S5 start-app skill: starts Book Worm for real use and stops only what it started
+- [x] S5 start-app skill: starts Book Worm for real use and stops only what it started
   - Covers: AC4
   - After: none
   - Size: 2 or 3 files, about 130 lines
@@ -198,3 +198,7 @@ suites (they need running servers and a loaded model).
 - **Left for the user to decide, not in this plan.** An answer that is still running when the user switches documents
   lands in the other document's chat, after S4 also with its streamed text if it fails. Nothing shows between
   sending a question and the first thought. New answers are not announced to screen readers.
+- **Not checked for S5: a real start on ports 8000 and 3000.** The user's Docker sandbox held both on 2026-12-15.
+  Start and stop were checked on spare ports with empty storage, and the port-taken case on the real ones.
+- **A failed start prints the backend's log only up to "Uvicorn running on" (S5).** Nothing about a request is
+  written before that line in uvicorn 0.46.0. Check it again when uvicorn is upgraded.
