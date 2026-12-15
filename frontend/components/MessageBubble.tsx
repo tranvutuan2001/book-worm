@@ -6,13 +6,16 @@ import ThinkingBlock from '@/components/ThinkingBlock';
 
 interface MessageBubbleProps {
   message: Message;
+  /** Text that was streamed before this answer failed. It is only shown, and is not part of the message. */
+  unfinishedThought?: string;
   onCitationClick?: (citation: Citation) => void;
 }
 
-export default function MessageBubble({ message, onCitationClick }: MessageBubbleProps) {
+export default function MessageBubble({ message, unfinishedThought, onCitationClick }: MessageBubbleProps) {
   const isUser = message.role === 'user';
   const citations = message.citations || [];
-  // Stored reasoning starts collapsed; the user can expand it to read the thought.
+  const thought = message.reasoning || unfinishedThought;
+  // A stored thought starts collapsed; the user can expand it to read it.
   const [thoughtOpen, setThoughtOpen] = useState(false);
 
   return (
@@ -24,10 +27,10 @@ export default function MessageBubble({ message, onCitationClick }: MessageBubbl
             : 'bg-white/90 backdrop-blur-sm text-gray-800 border border-purple-200 shadow-sm'
         }`}
       >
-        {/* The model's reasoning, separate from the answer */}
-        {!isUser && message.reasoning && (
+        {/* The model's working text, separate from the answer */}
+        {!isUser && thought && (
           <ThinkingBlock
-            text={message.reasoning}
+            text={thought}
             open={thoughtOpen}
             onToggle={() => setThoughtOpen((prev) => !prev)}
             label="Thought"

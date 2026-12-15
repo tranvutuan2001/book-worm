@@ -115,7 +115,7 @@ used for checking is committed:
   - Done when: in the browser with `slow 8`, the box reads "Thinking…" while the draft arrives, then "Thought for
     Ns" with "Verifying answer…" until the answer replaces it. The draft can be opened in the box during the
     check and never appears as the answer. With `down` during the check, the indicator gives way to the error.
-- [ ] S4 frontend: a failed stream keeps the text it had shown
+- [x] S4 frontend: a failed stream keeps the text it had shown
   - Covers: AC3
   - After: S3
   - Size: 2 to 4 files, about 70 lines
@@ -193,3 +193,8 @@ suites (they need running servers and a loaded model).
   answers, so an agent that printed them would take document text off this machine (product rule 1).
 - **`stop` proves that a process is its own (S5 review).** A port number in the command line is not enough after a
   restart, when the process id can belong to something else.
+- **Text kept from a failed stream lives outside the message list (S4).** Requests are built from the message list
+  only, so they cannot carry it. Its box is collapsed and labelled "Thought", like the box on a finished answer.
+- **Left for the user to decide, not in this plan.** An answer that is still running when the user switches documents
+  lands in the other document's chat, after S4 also with its streamed text if it fails. Nothing shows between
+  sending a question and the first thought. New answers are not announced to screen readers.

@@ -23,6 +23,9 @@ function nextMessageId(): string {
 
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
+  // Text streamed before an answer failed, by the id of the error message. It can hold an unchecked draft,
+  // so it is kept apart from `messages`, which are sent back to the model with the next question.
+  const [unfinishedThoughts, setUnfinishedThoughts] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [streamingThought, setStreamingThought] = useState<string>('');
   const [thinkingLevel, setThinkingLevel] = useState<ThinkingLevel>('high');
@@ -79,6 +82,23 @@ export default function Home() {
     setIsLoading(true);
     resetStreamingState();
 
+    let streamedText = '';
+
+    const showFailure = (reason: string) => {
+      const errorMessage: Message = {
+        id: nextMessageId(),
+        role: 'assistant',
+        content: `Sorry, I encountered an error: ${reason}`,
+        timestamp: Date.now(),
+      };
+
+      if (streamedText) {
+        setUnfinishedThoughts((prev) => ({ ...prev, [errorMessage.id]: streamedText }));
+      }
+      setMessages((prev) => [...prev, errorMessage]);
+      resetStreamingState();
+    };
+
     try {
       // Prepare conversation with all messages including the new one
       const currentConversationId = conversationId || `conv-${Date.now()}`;
@@ -101,7 +121,8 @@ export default function Home() {
           if (delta && thinkStartRef.current === null) {
             thinkStartRef.current = Date.now();
           }
-          setStreamingThought((prev) => prev + delta);
+          streamedText += delta;
+          setStreamingThought(streamedText);
         },
         onVerifying: () => {
           setIsVerifying(true);
@@ -131,33 +152,12 @@ export default function Home() {
         },
         onError: (event) => {
           console.error('Stream error:', event.message);
-
-          // Keep the partial text and thought visible but mark it as error
-          const errorMessage: Message = {
-            id: nextMessageId(),
-            role: 'assistant',
-            content: `Sorry, I encountered an error: ${event.message}`,
-            timestamp: Date.now(),
-            reasoning: streamingThought || undefined,
-          };
-
-          setMessages((prev) => [...prev, errorMessage]);
-          resetStreamingState();
+          showFailure(event.message);
         },
       });
     } catch (error) {
       console.error('Failed to send message:', error);
-
-      // Add error message
-      const errorMessage: Message = {
-        id: nextMessageId(),
-        role: 'assistant',
-        content: `Sorry, I encountered an error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        timestamp: Date.now(),
-      };
-
-      setMessages((prev) => [...prev, errorMessage]);
-      resetStreamingState();
+      showFailure(error instanceof Error ? error.message : 'Unknown error');
     } finally {
       setIsLoading(false);
     }
@@ -182,6 +182,7 @@ export default function Home() {
     // Clear chat and citation when switching documents
     if (newDocument !== selectedDocument) {
       setMessages([]);
+      setUnfinishedThoughts({});
       setConversationId(undefined);
       setSelectedCitation(null);
     }
@@ -296,6 +297,7 @@ export default function Home() {
                       <MessageBubble
                         key={message.id}
                         message={message}
+                        unfinishedThought={unfinishedThoughts[message.id]}
                         onCitationClick={(citation) => {
                           setSelectionId((id) => id + 1);
                           setSelectedCitation(citation);
