@@ -80,7 +80,7 @@ used for checking is committed:
   `/ask/stream` to a throwaway local server in the scratchpad that replays fixed events in chosen pieces. It has
   to answer the CORS preflight.
 
-- [ ] S1 backend: `POST /ask/stream` announces that the check has started
+- [x] S1 backend: `POST /ask/stream` announces that the check has started
   - Covers: AC2
   - After: none
   - Size: about 5 files and 200 lines, mostly tests

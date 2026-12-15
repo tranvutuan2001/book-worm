@@ -143,7 +143,7 @@ class ChatService:
             command: AskQuestionCommand containing messages and document info.
 
         Yields:
-            Dictionaries representing SSE events (thought, message, done, error).
+            Dictionaries representing SSE events (thought, verifying, done, error).
 
         Raises:
             DocumentNotFoundError: If the document folder does not exist.
@@ -203,7 +203,10 @@ class ChatService:
                         accumulated_text += text
                         yield {"type": "thought", "data": {"delta": text}}
 
-            # After streaming is complete, run verification silently
+            # The draft is complete. Announce the check before running it, because it
+            # can take as long as the draft did and sends nothing while it runs.
+            yield {"type": "verifying", "data": {}}
+
             verified = await self._verify_answer(
                 command.messages,
                 accumulated_text,

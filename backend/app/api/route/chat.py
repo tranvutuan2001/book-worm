@@ -60,9 +60,18 @@ async def ask(
     "/ask/stream",
     summary="Ask a question about a document with streaming response",
     description=(
-        "Submit a conversation containing the user's question and receive a "
-        "streamed response (Server-Sent Events) with the model's reasoning and "
-        "answer tokens, and a final done event."
+        "Submit a conversation containing the user's question and follow the "
+        "answer being written and checked, as Server-Sent Events in this order:\n\n"
+        "- ``thought`` (0 to many), ``{\"delta\": string}``: the next piece of "
+        "reasoning or draft answer. Both are working text, not the answer.\n"
+        "- ``verifying`` (0 or 1), ``{}``: the draft is finished and the check starts.\n"
+        "- ``done``, ``{\"message\": string, \"reasoning\": string, "
+        "\"conversation_id\": string, \"timestamp\": integer, \"citations\": "
+        "[{\"page\": integer, \"text\": string}]}``: the checked answer.\n"
+        "- ``error``, ``{\"message\": string}``: a sentence that is safe to show. "
+        "It can replace anything that has not been sent yet.\n\n"
+        "The stream ends with exactly one ``done`` or ``error``. Every failure after "
+        "the request is accepted, including an unknown document, is an ``error`` event."
     ),
 )
 @inject
@@ -77,8 +86,8 @@ async def ask_stream(
     - event: thought
       data: {"delta": "..."}
 
-    - event: message
-      data: {"delta": "..."}
+    - event: verifying
+      data: {}
 
     - event: done
       data: {"message": "...", "reasoning": "...", "conversation_id": "...", "timestamp": ..., "citations": [...]}
@@ -107,8 +116,8 @@ async def ask_stream(
                         # separate from the answer
                         yield f"event: {event_type}\n"
                         yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
-                    elif event_type == "message":
-                        # Send a delta event
+                    elif event_type == "verifying":
+                        # Tell the client that the draft is finished and its check starts
                         yield f"event: {event_type}\n"
                         yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
                     elif event_type == "done":

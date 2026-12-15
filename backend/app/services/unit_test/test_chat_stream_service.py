@@ -350,8 +350,8 @@ async def test_stream_chat_emits_thought_events_for_reasoning_and_content() -> N
 
 
 @pytest.mark.asyncio
-async def test_stream_chat_thought_events_then_done() -> None:
-    """Test the event ordering: thought deltas first, then done.
+async def test_stream_chat_thought_events_then_verifying_then_done() -> None:
+    """Test the event ordering: thought deltas, one verifying event, then done.
 
     The frontend shows all model output (reasoning and draft answer) in the
     collapsible window during streaming. Only the final verified answer appears
@@ -365,14 +365,40 @@ async def test_stream_chat_thought_events_then_done() -> None:
     service = _build_service(mock_llm)
     command = _build_command()
 
-    event_types = [
-        event.get("type")
-        async for event in service.stream_chat(command)
-        if isinstance(event, dict)
-    ]
+    events = [event async for event in service.stream_chat(command)]
 
-    # Only thought events and the terminal done event; no message events
-    assert event_types == ["thought", "thought", "done"]
+    assert [event["type"] for event in events] == ["thought", "thought", "verifying", "done"]
+    assert events[2]["data"] == {}
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_announces_the_check_before_it_is_called() -> None:
+    """Test that verifying is sent before the check's model call, not after it.
+
+    The check can take as long as the draft did, so a late announcement would leave
+    the reader without any sign of what is happening.
+    """
+    mock_llm = _tokens_llm("Hello", " world")
+    stream = _build_service(mock_llm).stream_chat(_build_command())
+
+    while (await anext(stream))["type"] != "verifying":
+        pass
+
+    mock_llm.agent_complete_chat.assert_not_awaited()
+    assert (await anext(stream))["type"] == "done"
+    mock_llm.agent_complete_chat.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_failed_check_ends_with_error_after_verifying() -> None:
+    """Test that a check that fails is announced and then reported as an error."""
+    mock_llm = _tokens_llm("Hello")
+    mock_llm.agent_complete_chat.side_effect = Exception("model unavailable")
+
+    events = [event async for event in _build_service(mock_llm).stream_chat(_build_command())]
+
+    assert [event["type"] for event in events] == ["thought", "verifying", "error"]
+    assert "model unavailable" not in events[-1]["data"]["message"]
 
 
 @pytest.mark.asyncio
@@ -463,7 +489,8 @@ async def test_stream_chat_cut_off_mid_thought_emits_partial_thought_then_error(
 
     assert thought_deltas == ["I was thinking"]
     assert len(error_events) == 1
-    assert "done" not in event_types
+    # The draft never finished, so no check is announced and no answer is sent.
+    assert event_types == ["thought", "error"]
 
 
 @pytest.mark.asyncio
