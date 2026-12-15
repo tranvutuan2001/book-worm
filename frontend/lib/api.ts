@@ -6,6 +6,7 @@ import {
   DocumentsResponseSchema,
   UploadResponse,
   UploadResponseSchema,
+  ThoughtEventSchema,
   MessageEventSchema,
   DoneEvent,
   DoneEventSchema,
@@ -75,6 +76,7 @@ export async function listDocuments(): Promise<DocumentsResponse> {
 }
 
 interface StreamingMessageCallbacks {
+  onThought: (delta: string) => void;
   onMessage: (delta: string) => void;
   onDone: (event: DoneEvent) => void;
   onError: (event: ErrorEvent) => void;
@@ -102,7 +104,7 @@ export async function sendStreamingMessage(
   }
 
   const decoder = new TextDecoder();
-  let currentEvent: 'message' | 'done' | 'error' | null = null;
+  let currentEvent: 'thought' | 'message' | 'done' | 'error' | null = null;
 
   try {
     while (true) {
@@ -115,7 +117,12 @@ export async function sendStreamingMessage(
       for (const line of lines) {
         if (line.startsWith('event: ')) {
           const eventType = line.substring(7).trim();
-          if (eventType === 'message' || eventType === 'done' || eventType === 'error') {
+          if (
+            eventType === 'thought' ||
+            eventType === 'message' ||
+            eventType === 'done' ||
+            eventType === 'error'
+          ) {
             currentEvent = eventType;
           }
         } else if (line.startsWith('data: ')) {
@@ -125,7 +132,10 @@ export async function sendStreamingMessage(
           try {
             const data = JSON.parse(dataStr);
 
-            if (currentEvent === 'message') {
+            if (currentEvent === 'thought') {
+              const parsed = ThoughtEventSchema.parse(data);
+              callbacks.onThought(parsed.delta);
+            } else if (currentEvent === 'message') {
               const parsed = MessageEventSchema.parse(data);
               callbacks.onMessage(parsed.delta);
             } else if (currentEvent === 'done') {

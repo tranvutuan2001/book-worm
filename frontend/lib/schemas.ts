@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// Thinking level controls how much reasoning the model performs before answering.
+export const ThinkingLevelSchema = z.enum(['off', 'low', 'high', 'xhigh']);
+
 // Citation schema
 export const CitationSchema = z.object({
   page: z.number(),
@@ -12,6 +15,9 @@ export const MessageSchema = z.object({
   content: z.string(),
   timestamp: z.number(),
   citations: z.array(CitationSchema).optional(),
+  // Reasoning text produced by the model before answering, kept as a separate
+  // field so it can be rendered apart from the answer, live and in history.
+  reasoning: z.string().optional(),
 });
 
 export const ConversationSchema = z.object({
@@ -19,6 +25,7 @@ export const ConversationSchema = z.object({
   message_list: z.array(MessageSchema),
   timestamp: z.number(),
   document_name: z.string().nullable().optional(),
+  thinking_level: ThinkingLevelSchema.optional(),
 });
 
 // Ask endpoint response
@@ -61,12 +68,17 @@ export type DocumentInfo = z.infer<typeof DocumentInfoSchema>;
 export type DocumentsResponse = z.infer<typeof DocumentsResponseSchema>;
 
 // Streaming event schemas
+export const ThoughtEventSchema = z.object({
+  delta: z.string(),
+});
+
 export const MessageEventSchema = z.object({
   delta: z.string(),
 });
 
 export const DoneEventSchema = z.object({
   message: z.string(),
+  reasoning: z.string().optional(),
   conversation_id: z.string(),
   timestamp: z.number(),
   citations: z.array(CitationSchema),
@@ -76,6 +88,8 @@ export const ErrorEventSchema = z.object({
   message: z.string(),
 });
 
+export type ThoughtEvent = z.infer<typeof ThoughtEventSchema>;
 export type MessageEvent = z.infer<typeof MessageEventSchema>;
 export type DoneEvent = z.infer<typeof DoneEventSchema>;
 export type ErrorEvent = z.infer<typeof ErrorEventSchema>;
+export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;

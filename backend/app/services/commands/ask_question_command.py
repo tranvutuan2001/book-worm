@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from app.domain.entity.message import Message
+from app.domain.enum.thinking_level import ThinkingLevel
 from app.domain.value_object.citation import Citation
 
 @dataclass(frozen=True)
@@ -10,3 +11,4 @@ class AskQuestionCommand:
     conversation_id: str
     timestamp: int
     citations: list[Citation] = field(default_factory=list)
+    thinking_level: ThinkingLevel = ThinkingLevel.HIGH

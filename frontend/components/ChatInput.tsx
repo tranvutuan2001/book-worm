@@ -1,12 +1,21 @@
 import { useState, KeyboardEvent } from 'react';
+import { ThinkingLevel } from '@/lib/schemas';
 
 interface ChatInputProps {
   onSendMessage: (message: string) => void;
   disabled?: boolean;
   selectedDocument?: string | null;
+  thinkingLevel: ThinkingLevel;
+  onThinkingLevelChange: (level: ThinkingLevel) => void;
 }
 
-export default function ChatInput({ onSendMessage, disabled, selectedDocument }: ChatInputProps) {
+export default function ChatInput({
+  onSendMessage,
+  disabled,
+  selectedDocument,
+  thinkingLevel,
+  onThinkingLevelChange,
+}: ChatInputProps) {
   const [message, setMessage] = useState('');
   const [showAlert, setShowAlert] = useState(false);
 
@@ -50,23 +59,42 @@ export default function ChatInput({ onSendMessage, disabled, selectedDocument }:
       )}
       
       <div className="p-4">
-        <div className="flex gap-2 max-w-4xl mx-auto">
-          <textarea
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            onKeyDown={handleKeyPress}
-            placeholder={selectedDocument ? "Type your message..." : "Select a book from the sidebar first..."}
-            disabled={disabled}
-            rows={1}
-            className="flex-1 resize-none rounded-xl border border-purple-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-          <button
-            onClick={handleSend}
-            disabled={!message.trim() || disabled}
-            className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:bg-purple-300 disabled:cursor-not-allowed transition-all font-medium shadow-lg shadow-purple-400/30 hover:shadow-purple-500/40"
-          >
-            Send
-          </button>
+        <div className="max-w-4xl mx-auto">
+          {/* How much reasoning the model performs before answering */}
+          <div className="flex items-center gap-2 mb-2">
+            <label htmlFor="thinking-level" className="text-xs font-medium text-gray-600">
+              Thinking
+            </label>
+            <select
+              id="thinking-level"
+              value={thinkingLevel}
+              onChange={(e) => onThinkingLevelChange(e.target.value as ThinkingLevel)}
+              className="text-xs rounded-lg border border-purple-200 px-2 py-1.5 text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-purple-400"
+            >
+              <option value="off">Off</option>
+              <option value="low">Low</option>
+              <option value="high">High</option>
+              <option value="xhigh">X-High</option>
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              onKeyDown={handleKeyPress}
+              placeholder={selectedDocument ? "Type your message..." : "Select a book from the sidebar first..."}
+              disabled={disabled}
+              rows={1}
+              className="flex-1 resize-none rounded-xl border border-purple-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed"
+            />
+            <button
+              onClick={handleSend}
+              disabled={!message.trim() || disabled}
+              className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:bg-purple-300 disabled:cursor-not-allowed transition-all font-medium shadow-lg shadow-purple-400/30 hover:shadow-purple-500/40"
+            >
+              Send
+            </button>
+          </div>
         </div>
       </div>
     </div>

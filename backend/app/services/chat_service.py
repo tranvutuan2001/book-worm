@@ -18,6 +18,7 @@ from app.config.app_setting import app_setting
 from app.domain.entity.agent import Agent
 from app.domain.entity.message import Message
 from app.domain.enum.role import Role
+from app.domain.value_object.chat_model_setting import ChatModelSettings
 from app.domain.value_object.citation import Citation
 from app.infrastructure.llm_connector import LLMService
 from app.infrastructure.logging_config import (
@@ -142,7 +143,7 @@ class ChatService:
             command: AskQuestionCommand containing messages and document info.
 
         Yields:
-            Dictionaries representing SSE events (message, done, error).
+            Dictionaries representing SSE events (thought, message, done, error).
 
         Raises:
             DocumentNotFoundError: If the document folder does not exist.
@@ -166,10 +167,12 @@ class ChatService:
         agent = Agent(
             system_prompt=DOCUMENT_ASSISTANT_SYSTEM_PROMPT,
             tools=tools,
+            model_settings=ChatModelSettings(thinking_level=command.thinking_level),
         )
 
-        # Accumulate the streamed text for verification
+        # Accumulate the streamed text and reasoning for the final event
         accumulated_text = ""
+        accumulated_thought = ""
 
         # Track whether a terminal event has been emitted. The SSE contract is that
         # the stream is terminal after either ``done`` or ``error``; once one has been
@@ -182,9 +185,19 @@ class ChatService:
                 message_list=command.messages,
                 domain_agent=agent,
             ):
-                # The LLM service yields chunks in OpenAI format with choices and delta
+                # The LLM service yields chunks in OpenAI format with choices and delta.
+                # oMLX puts the model's reasoning in a dedicated ``reasoning_content``
+                # field on each delta, separate from the answer in ``content``; the two
+                # phases never overlap in the observed chunks.
                 if isinstance(chunk, dict) and "choices" in chunk:
                     delta = chunk["choices"][0].get("delta", {})
+                    # Reasoning tokens arrive in their own field; surface them as
+                    # thought events so the frontend can show the thinking separately
+                    # from the answer, and accumulate for the done event.
+                    if delta.get("reasoning_content"):
+                        thought = delta["reasoning_content"]
+                        accumulated_thought += thought
+                        yield {"type": "thought", "data": {"delta": thought}}
                     if "content" in delta:
                         text = delta["content"]
                         accumulated_text += text
@@ -208,6 +221,9 @@ class ChatService:
                 "type": "done",
                 "data": {
                     "message": verified,
+                    # Reasoning and answer are stored as separate fields so the
+                    # frontend can render them separately, both live and in history.
+                    "reasoning": accumulated_thought,
                     "conversation_id": command.conversation_id,
                     "timestamp": command.timestamp,
                     # Convert citation models to plain dicts so the event payload can be

@@ -61,8 +61,8 @@ async def ask(
     summary="Ask a question about a document with streaming response",
     description=(
         "Submit a conversation containing the user's question and receive a "
-        "streamed response (Server-Sent Events) with message tokens, "
-        "and a final done event."
+        "streamed response (Server-Sent Events) with the model's reasoning and "
+        "answer tokens, and a final done event."
     ),
 )
 @inject
@@ -74,11 +74,14 @@ async def ask_stream(
     Stream an answer about the document on a question.
 
     Yields Server-Sent Events with this format:
+    - event: thought
+      data: {"delta": "..."}
+
     - event: message
       data: {"delta": "..."}
 
     - event: done
-      data: {"message": "...", "conversation_id": "...", "timestamp": ..., "citations": [...]}
+      data: {"message": "...", "reasoning": "...", "conversation_id": "...", "timestamp": ..., "citations": [...]}
 
     - event: error
       data: {"message": "..."}
@@ -99,7 +102,12 @@ async def ask_stream(
                     event_type = event.get("type", "")
                     data = event.get("data", {})
 
-                    if event_type == "message":
+                    if event_type == "thought":
+                        # Send a reasoning delta event — the model's thinking,
+                        # separate from the answer
+                        yield f"event: {event_type}\n"
+                        yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+                    elif event_type == "message":
                         # Send a delta event
                         yield f"event: {event_type}\n"
                         yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"

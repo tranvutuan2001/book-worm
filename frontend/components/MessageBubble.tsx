@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Citation, Message } from '@/lib/schemas';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import ThinkingBlock from '@/components/ThinkingBlock';
 
 interface MessageBubbleProps {
   message: Message;
@@ -10,6 +12,8 @@ interface MessageBubbleProps {
 export default function MessageBubble({ message, onCitationClick }: MessageBubbleProps) {
   const isUser = message.role === 'user';
   const citations = message.citations || [];
+  // Stored reasoning starts collapsed; the user can expand it to read the thought.
+  const [thoughtOpen, setThoughtOpen] = useState(false);
 
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-4`}>
@@ -20,6 +24,15 @@ export default function MessageBubble({ message, onCitationClick }: MessageBubbl
             : 'bg-white/90 backdrop-blur-sm text-gray-800 border border-purple-200 shadow-sm'
         }`}
       >
+        {/* The model's reasoning, separate from the answer */}
+        {!isUser && message.reasoning && (
+          <ThinkingBlock
+            text={message.reasoning}
+            open={thoughtOpen}
+            onToggle={() => setThoughtOpen((prev) => !prev)}
+            label="Thought"
+          />
+        )}
         <div className={`text-sm leading-relaxed prose prose-sm max-w-none prose-headings:mt-3 prose-headings:mb-2 prose-p:my-2 prose-pre:my-2 prose-ul:my-2 prose-ol:my-2 ${isUser ? 'text-white prose-invert' : 'text-gray-800'}`}>
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}

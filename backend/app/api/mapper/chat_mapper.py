@@ -10,5 +10,6 @@ class ChatMapper:
             document_name=payload.document_name or "",
             messages=payload.message_list,
             conversation_id=payload.id,
-            timestamp=payload.timestamp
+            timestamp=payload.timestamp,
+            thinking_level=payload.thinking_level,
         )

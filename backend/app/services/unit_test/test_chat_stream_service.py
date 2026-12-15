@@ -304,6 +304,169 @@ async def test_stream_chat_suppresses_error_after_terminal_event() -> None:
         pass
 
 
+def _deltas_llm(delta_dicts):
+    """An LLM mock whose stream_chat yields the given internal delta dicts.
+
+    Each entry of ``delta_dicts`` becomes one chunk's delta, mirroring the
+    internal chunk contract between LLMService and ChatService.
+    """
+    mock_llm = AsyncMock(spec=LLMService)
+
+    async def mock_stream(*args, **kwargs):
+        for delta in delta_dicts:
+            yield {"choices": [{"delta": delta}]}
+
+    mock_llm.stream_chat = mock_stream
+    answer = "".join(delta.get("content") or "" for delta in delta_dicts)
+    mock_llm.agent_complete_chat = AsyncMock(return_value=answer)
+    return mock_llm
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_emits_thought_events_for_reasoning_deltas() -> None:
+    """Test that reasoning deltas are emitted as thought events, separate from the answer.
+
+    oMLX sends the model's reasoning in a dedicated ``reasoning_content`` field on
+    each stream delta. ChatService must surface those deltas as ``thought`` events,
+    in order, and never mix them into ``message`` events.
+    """
+    mock_llm = _deltas_llm([
+        {"reasoning_content": "I should"},
+        {"reasoning_content": " think"},
+        {"content": "84"},
+    ])
+
+    service = _build_service(mock_llm)
+    command = _build_command()
+
+    thought_deltas = []
+    message_deltas = []
+    async for event in service.stream_chat(command):
+        if isinstance(event, dict) and event.get("type") == "thought":
+            thought_deltas.append(event["data"]["delta"])
+        elif isinstance(event, dict) and event.get("type") == "message":
+            message_deltas.append(event["data"]["delta"])
+
+    assert thought_deltas == ["I should", " think"]
+    # The answer is unaffected by the reasoning: only content deltas produce
+    # message events, and they carry exactly what oMLX put in ``content``.
+    assert message_deltas == ["84"]
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_thought_events_precede_message_events() -> None:
+    """Test the event ordering: reasoning first, then the answer, then done.
+
+    This is the shape the frontend relies on: thought deltas arrive while the
+    model is in its reasoning phase, message deltas carry the answer, and the
+    terminal done event is last.
+    """
+    mock_llm = _deltas_llm([
+        {"reasoning_content": "thinking"},
+        {"content": "answer"},
+    ])
+
+    service = _build_service(mock_llm)
+    command = _build_command()
+
+    event_types = [
+        event.get("type")
+        async for event in service.stream_chat(command)
+        if isinstance(event, dict)
+    ]
+
+    assert event_types == ["thought", "message", "done"]
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_done_event_carries_full_reasoning() -> None:
+    """Test that the done event carries the full accumulated reasoning.
+
+    The frontend stores reasoning and answer as separate fields on the message,
+    so the done event must carry the complete thought text alongside the answer.
+    """
+    mock_llm = _deltas_llm([
+        {"reasoning_content": "I should"},
+        {"reasoning_content": " think"},
+        {"content": "84"},
+    ])
+
+    service = _build_service(mock_llm)
+    command = _build_command()
+
+    done_data = None
+    async for event in service.stream_chat(command):
+        if isinstance(event, dict) and event.get("type") == "done":
+            done_data = event["data"]
+
+    assert done_data is not None, "expected the stream to emit a done event"
+    assert done_data["reasoning"] == "I should think"
+    # The answer text is unaffected by the reasoning.
+    assert done_data["message"] == "84"
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_thinking_off_emits_no_thought_events() -> None:
+    """Test that a stream without reasoning deltas produces no thought events.
+
+    With the thinking level off, oMLX sends only content deltas (verified against
+    the live server: no ``reasoning_content`` field appears on any chunk). The
+    service must emit only message events and carry an empty reasoning in done.
+    """
+    mock_llm = _deltas_llm([{"content": "84"}])
+
+    service = _build_service(mock_llm)
+    command = _build_command()
+
+    thought_events = []
+    done_data = None
+    async for event in service.stream_chat(command):
+        if isinstance(event, dict) and event.get("type") == "thought":
+            thought_events.append(event["data"]["delta"])
+        elif isinstance(event, dict) and event.get("type") == "done":
+            done_data = event["data"]
+
+    assert thought_events == []
+    assert done_data is not None
+    assert done_data["reasoning"] == ""
+
+
+@pytest.mark.asyncio
+async def test_stream_chat_cut_off_mid_thought_emits_partial_thought_then_error() -> None:
+    """Test that a stream that ends mid-thought surfaces the partial thought, then an error.
+
+    When the connection drops while the model is still reasoning, the thought
+    deltas received so far must still be emitted (the frontend keeps them as the
+    message's ``reasoning`` field), followed by the error event. No done event is
+    emitted, because the stream never completed.
+    """
+    mock_llm = AsyncMock(spec=LLMService)
+
+    async def mock_stream(*args, **kwargs):
+        yield {"choices": [{"delta": {"reasoning_content": "I was thinking"}}]}
+        raise Exception("connection lost")
+
+    mock_llm.stream_chat = mock_stream
+
+    service = _build_service(mock_llm)
+    command = _build_command()
+
+    event_types = []
+    thought_deltas = []
+    error_events = []
+    async for event in service.stream_chat(command):
+        if isinstance(event, dict):
+            event_types.append(event.get("type"))
+            if event.get("type") == "thought":
+                thought_deltas.append(event["data"]["delta"])
+            elif event.get("type") == "error":
+                error_events.append(event["data"]["message"])
+
+    assert thought_deltas == ["I was thinking"]
+    assert len(error_events) == 1
+    assert "done" not in event_types
+
+
 @pytest.mark.asyncio
 async def test_stream_chat_done_event_citations_are_json_serializable() -> None:
     """Test that the done event carries citations as JSON-serializable data.

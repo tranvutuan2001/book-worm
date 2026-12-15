@@ -116,7 +116,8 @@ class LLMService:
                           and model settings.
 
         Yields:
-            Dictionaries in OpenAI streaming format with delta content.
+            Dictionaries in OpenAI streaming format with delta content and,
+            when the model is thinking, ``reasoning_content`` on each delta.
         """
         # Build messages for the OpenAI API
         messages: list[dict[str, str]] = []
@@ -127,12 +128,21 @@ class LLMService:
             "content": domain_agent.system_prompt
         })
 
-        # Add conversation history (excluding the last user message)
+        # Add conversation history (excluding the last user message).
+        # Prior assistant turns carry their reasoning back to the model in
+        # ``reasoning_content`` — the field oMLX expects — never mixed into
+        # ``content``, so the model sees its thinking and its answer as separate
+        # parts of each turn. (Alternative, not used: sending
+        # ``chat_template_kwargs: {"preserve_thinking": false}`` to drop reasoning
+        # from history; the app instead preserves it, per the feature plan.)
         for msg in message_list[:-1]:
-            messages.append({
+            entry: dict[str, str] = {
                 "role": msg.role.value,
                 "content": msg.content
-            })
+            }
+            if msg.role == Role.ASSISTANT and msg.reasoning:
+                entry["reasoning_content"] = msg.reasoning
+            messages.append(entry)
 
         # Add the current user query (the last message)
         if message_list:
@@ -148,18 +158,31 @@ class LLMService:
                 messages=messages,
                 max_tokens=app_setting.chat_max_tokens,
                 temperature=domain_agent.model_settings.temperature,
+                # The thinking level is sent explicitly on every request as oMLX's
+                # top-level ``reasoning_effort``, so behaviour is deterministic and
+                # independent of the server's own default. Only this one mechanism is
+                # ever sent — no ``enable_thinking`` / ``chat_template_kwargs`` — so
+                # conflicting settings are impossible by construction.
+                reasoning_effort=domain_agent.model_settings.thinking_level.value,
                 stream=True,
             )
 
-            # Yield chunks in OpenAI format
+            # Yield chunks in OpenAI format. oMLX puts the model's reasoning in a
+            # dedicated ``reasoning_content`` field on each delta (the OpenAI SDK
+            # retains the non-standard field), separate from the answer in ``content``;
+            # read both fields here so no string parsing is needed downstream.
             async for chunk in stream:
-                yield {
-                    "choices": [{
-                        "delta": {
-                            "content": chunk.choices[0].delta.content if chunk.choices[0].delta.content else ""
-                        }
-                    }]
-                }
+                choice_delta = chunk.choices[0].delta
+                content = choice_delta.content if choice_delta.content else ""
+                # ``reasoning_content`` is a non-standard field oMLX adds to the
+                # delta; it is absent (attribute missing) on answer-only deltas.
+                reasoning = getattr(choice_delta, "reasoning_content", None)
+
+                delta: dict[str, str] = {"content": content}
+                if reasoning:
+                    delta["reasoning_content"] = reasoning
+
+                yield {"choices": [{"delta": delta}]}
 
         except Exception as e:
             logger.error(f"OpenAI stream failed: {e}", exc_info=True)
