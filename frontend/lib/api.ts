@@ -6,6 +6,11 @@ import {
   DocumentsResponseSchema,
   UploadResponse,
   UploadResponseSchema,
+  MessageEventSchema,
+  DoneEvent,
+  DoneEventSchema,
+  ErrorEvent,
+  ErrorEventSchema,
 } from '@/lib/schemas';
 
 // PDF viewer URL helper
@@ -55,7 +60,7 @@ export async function uploadDocument(file: File): Promise<UploadResponse> {
 
 export async function listDocuments(): Promise<DocumentsResponse> {
   const response = await fetch(`${API_BASE_URL}/documents`, {
-    method: 'GET', 
+    method: 'GET',
     headers: {
       'Content-Type': 'application/json',
     },
@@ -67,4 +72,79 @@ export async function listDocuments(): Promise<DocumentsResponse> {
 
   const data = await response.json();
   return DocumentsResponseSchema.parse(data);
+}
+
+interface StreamingMessageCallbacks {
+  onMessage: (delta: string) => void;
+  onDone: (event: DoneEvent) => void;
+  onError: (event: ErrorEvent) => void;
+}
+
+export async function sendStreamingMessage(
+  request: Conversation,
+  callbacks: StreamingMessageCallbacks
+): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/ask/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(request),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to start stream: ${response.statusText}`);
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error('Response body is not readable');
+  }
+
+  const decoder = new TextDecoder();
+  let currentEvent: 'message' | 'done' | 'error' | null = null;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      const chunk = decoder.decode(value, { stream: true });
+      const lines = chunk.split('\n');
+
+      for (const line of lines) {
+        if (line.startsWith('event: ')) {
+          const eventType = line.substring(7).trim();
+          if (eventType === 'message' || eventType === 'done' || eventType === 'error') {
+            currentEvent = eventType;
+          }
+        } else if (line.startsWith('data: ')) {
+          const dataStr = line.substring(6).trim();
+          if (!currentEvent) continue;
+
+          try {
+            const data = JSON.parse(dataStr);
+
+            if (currentEvent === 'message') {
+              const parsed = MessageEventSchema.parse(data);
+              callbacks.onMessage(parsed.delta);
+            } else if (currentEvent === 'done') {
+              const parsed = DoneEventSchema.parse(data);
+              callbacks.onDone(parsed);
+            } else if (currentEvent === 'error') {
+              const parsed = ErrorEventSchema.parse(data);
+              callbacks.onError(parsed);
+            }
+          } catch (err) {
+            // Skip malformed events
+            console.error('Failed to parse SSE event:', err);
+          }
+
+          currentEvent = null;
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }

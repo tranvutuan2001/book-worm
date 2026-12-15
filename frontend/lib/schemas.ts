@@ -59,3 +59,23 @@ export type DocumentStatus = z.infer<typeof DocumentStatusSchema>;
 export type UploadResponse = z.infer<typeof UploadResponseSchema>;
 export type DocumentInfo = z.infer<typeof DocumentInfoSchema>;
 export type DocumentsResponse = z.infer<typeof DocumentsResponseSchema>;
+
+// Streaming event schemas
+export const MessageEventSchema = z.object({
+  delta: z.string(),
+});
+
+export const DoneEventSchema = z.object({
+  message: z.string(),
+  conversation_id: z.string(),
+  timestamp: z.number(),
+  citations: z.array(CitationSchema),
+});
+
+export const ErrorEventSchema = z.object({
+  message: z.string(),
+});
+
+export type MessageEvent = z.infer<typeof MessageEventSchema>;
+export type DoneEvent = z.infer<typeof DoneEventSchema>;
+export type ErrorEvent = z.infer<typeof ErrorEventSchema>;

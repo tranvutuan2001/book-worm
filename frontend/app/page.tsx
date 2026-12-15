@@ -8,7 +8,7 @@ import DocumentUpload from '@/components/DocumentUpload';
 import DocumentList from '@/components/DocumentList';
 import PDFViewer from '@/components/PDFViewer';
 import { Conversation, Message, Citation } from '@/lib/schemas';
-import { sendMessage } from '@/lib/api';
+import { sendStreamingMessage } from '@/lib/api';
 
 // Message ids must be unique because they are used as React keys. Date.now()
 // alone is not enough: two messages created in the same millisecond (the user
@@ -23,6 +23,7 @@ function nextMessageId(): string {
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [streamingText, setStreamingText] = useState<string>('');
   const [conversationId, setConversationId] = useState<string>();
   const [selectedDocument, setSelectedDocument] = useState<string | null>(null);
   const [showSidebar, setShowSidebar] = useState(false);
@@ -38,7 +39,7 @@ export default function Home() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [messages, streamingText]);
 
   const handleSendMessage = async (content: string) => {
     // Add user message
@@ -51,6 +52,7 @@ export default function Home() {
 
     setMessages((prev) => [...prev, userMessage]);
     setIsLoading(true);
+    setStreamingText('');
 
     try {
       // Prepare conversation with all messages including the new one
@@ -66,24 +68,44 @@ export default function Home() {
         document_name: selectedDocument,
       };
 
-      // Call the document analysis API
-      const response = await sendMessage(conversation);
+      // Call the streaming API
+      await sendStreamingMessage(conversation, {
+        onMessage: (delta) => {
+          setStreamingText((prev) => prev + delta);
+        },
+        onDone: (event) => {
+          // Update conversation ID from response
+          setConversationId(event.conversation_id);
 
-      // Update conversation ID from response
-      setConversationId(response.conversation_id);
+          const assistantMessage: Message = {
+            id: nextMessageId(),
+            role: 'assistant',
+            content: event.message,
+            timestamp: event.timestamp,
+            citations: event.citations,
+          };
 
-      const assistantMessage: Message = {
-        id: nextMessageId(),
-        role: 'assistant',
-        content: response.message,
-        timestamp: response.timestamp,
-        citations: response.citations,
-      };
+          setMessages((prev) => [...prev, assistantMessage]);
+          setStreamingText('');
+        },
+        onError: (event) => {
+          console.error('Stream error:', event.message);
 
-      setMessages((prev) => [...prev, assistantMessage]);
+          // Keep the partial text visible but mark it as error
+          const errorMessage: Message = {
+            id: nextMessageId(),
+            role: 'assistant',
+            content: streamingText || `Sorry, I encountered an error: ${event.message}`,
+            timestamp: Date.now(),
+          };
+
+          setMessages((prev) => [...prev, errorMessage]);
+          setStreamingText('');
+        },
+      });
     } catch (error) {
       console.error('Failed to send message:', error);
-      
+
       // Add error message
       const errorMessage: Message = {
         id: nextMessageId(),
@@ -93,6 +115,7 @@ export default function Home() {
       };
 
       setMessages((prev) => [...prev, errorMessage]);
+      setStreamingText('');
     } finally {
       setIsLoading(false);
     }
@@ -237,19 +260,11 @@ export default function Home() {
                         }}
                       />
                     ))}
-                    {isLoading && (
+                    {isLoading && streamingText && (
                       <div className="flex justify-start mb-4">
                         <div className="max-w-[70%] rounded-2xl px-4 py-3 bg-white/90 backdrop-blur-sm border border-purple-200 shadow-sm">
-                          <div className="flex gap-1">
-                            <span className="w-2 h-2 bg-purple-600 rounded-full animate-bounce"></span>
-                            <span
-                              className="w-2 h-2 bg-purple-600 rounded-full animate-bounce"
-                              style={{ animationDelay: '0.1s' }}
-                            ></span>
-                            <span
-                              className="w-2 h-2 bg-purple-600 rounded-full animate-bounce"
-                              style={{ animationDelay: '0.2s' }}
-                            ></span>
+                          <div className="text-sm leading-relaxed prose prose-sm max-w-none prose-headings:mt-3 prose-headings:mb-2 prose-p:my-2 prose-pre:my-2 prose-ul:my-2 prose-ol:my-2 text-gray-800">
+                            {streamingText}
                           </div>
                         </div>
                       </div>
