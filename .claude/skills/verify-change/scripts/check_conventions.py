@@ -16,7 +16,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-SERVICES = ("backend", "llm-server")
+SERVICES = ("backend",)
 TYPING_ALIASES = {
     "List": "list", "Dict": "dict", "Set": "set", "FrozenSet": "frozenset",
     "Tuple": "tuple", "Type": "type", "Optional": "X | None", "Union": "X | Y",

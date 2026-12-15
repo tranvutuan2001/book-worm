@@ -31,7 +31,7 @@ still make them worse, so measure it.
   and re-analyses the document. Never mix vectors from two models or settings in one index.
 
 **Local models**
-- Prompts stay model-neutral. Chat templates, special tokens and tool-call parsing belong in llm-server.
+- Prompts stay model-neutral. Chat templates, special tokens and tool-call parsing belong in oMLX.
 - Budget the context: retrieved text, history and the answer all share it. Decide what is dropped first.
 - Validate structured output against its schema, with a fixed retry limit and a defined result when the
   retries run out.

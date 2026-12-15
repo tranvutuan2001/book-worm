@@ -9,7 +9,7 @@ strict TypeScript, Tailwind 4 and Zod 4.
 - **Validate at the boundary.** Every backend response is parsed by a Zod schema before a component
   sees it. Types come from the schema with `z.infer`; never write the same shape twice.
 - **One API client.** Every backend call is a function in `lib/api.ts`. Components never call `fetch`.
-- **Backend only.** The browser talks to the backend and never to llm-server.
+- **Backend only.** The browser talks to the backend and never to oMLX.
 - **Business-centric naming.** `DocumentList`, not `DataGrid`. `askQuestion`, not `postData`.
 
 ## 2. Where Things Go

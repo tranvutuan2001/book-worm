@@ -143,7 +143,7 @@ used for checking is committed:
     start, the other is stopped. This runs on the user's real library, so the check reads only those two
     addresses: no uploads, no questions. If the user's own app holds the ports, that is the port-taken case; leave
     it running and report what could not be checked.
-- [ ] S6 repository: llm-server is gone from git, the tooling and the documents
+- [x] S6 repository: llm-server is gone from git, the tooling and the documents
   - Covers: AC5
   - After: S1, S2, S3, S4, S5
   - Size: 59 files deleted, about 11 edited with about 60 lines. Large only in deletions

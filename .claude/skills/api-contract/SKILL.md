@@ -1,17 +1,17 @@
 ---
 name: api-contract
-description: Add or change data that crosses a service boundary in Book Worm, keeping both sides in step. Use when adding or editing an endpoint, a request or response field, a status value or an error code between frontend and backend, or between backend and llm-server.
+description: Add or change data that crosses a service boundary in Book Worm, keeping both sides in step. Use when adding or editing an endpoint, a request or response field, a status value or an error code between frontend and backend, or between backend and oMLX.
 ---
 
 # Change an API contract
 
 No generated client links the services, so a mismatch shows up only at runtime. Treat both sides as
-one change.
+one change. For oMLX, only the backend side changes, after checking that oMLX supports the field.
 
 | Boundary | Provider | Consumer |
 |---|---|---|
 | frontend → backend | `backend/app/api/dto/`, `backend/app/api/route/` | `frontend/lib/schemas.ts`, `frontend/lib/api.ts` |
-| backend → llm-server | `llm-server/app/api/dto/`, `llm-server/app/api/route/` | `backend/app/infrastructure/llm_connector/` |
+| backend → oMLX | oMLX's OpenAI-compatible API on localhost:7001, which is not ours to change | `backend/app/infrastructure/llm_connector/` |
 
 ## Steps
 
@@ -46,8 +46,8 @@ Field names are `snake_case` on the wire and in the Zod schemas.
 
 Never put exception text, file paths or document content in an error response.
 
-## Rules for llm-server
+## Rules for oMLX
 
-`/v1` stays compatible with the OpenAI API, so the official `openai` client works against it without
-changes. Add no custom fields to it. Anything specific to one model family is handled inside
-llm-server and never reaches the backend.
+`/v1` is compatible with the OpenAI API, so the official `openai` client works against it without
+changes. Use only fields that oMLX already supports. Anything specific to one model family is handled
+inside oMLX and never reaches the backend.

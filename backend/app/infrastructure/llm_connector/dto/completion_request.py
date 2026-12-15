@@ -10,7 +10,7 @@ class CompletionRequest(BaseModel):
     Chat completion request sent to an OpenAI-compatible LLM server.
 
     Includes standard OpenAI fields plus extension fields (name, metadata)
-    used by the Multi-Provider LLM Server and Langfuse.
+    used by Langfuse.
     """
     model: str = ""
     messages: list[ChatMessage]

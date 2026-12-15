@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for llm-server that speaks the same OpenAI-compatible API, for trying out the app.
+"""A stand-in for oMLX that speaks the same OpenAI-compatible API, for trying out the app.
 
 It calls every tool it is offered, then answers with the sentence from the results that shares the most
 words with the question. Replies are repeatable, so it shows how the app behaves and says nothing about

@@ -165,7 +165,7 @@ def up(args: argparse.Namespace) -> None:
     remove_stale_stacks()
     root = repository_root()
     if args.model == "real" and not responds(f"{REAL_MODEL}/health"):
-        raise StackError(f"llm-server is not running at {REAL_MODEL}. Start it, or use --model stub.")
+        raise StackError(f"oMLX is not running at {REAL_MODEL}. Start it, or use --model stub.")
 
     stack = Stack(Path(tempfile.mkdtemp(prefix=PREFIX)).resolve())
     stack.save()

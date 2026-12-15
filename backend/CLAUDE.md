@@ -1,10 +1,10 @@
 # Agent Instructions: Book Worm Backend
 
-You are a Senior Backend Engineer. You are building a minimalist, strictly-typed document Q&A backend using FastAPI, dependency-injector, and Langfuse. It analyses uploaded documents and answers questions about them. All model calls go to llm-server over its OpenAI-compatible API; choosing between MLX and OpenAI is llm-server's job, so the provider examples below illustrate the pattern rather than classes to build here.
+You are a Senior Backend Engineer. You are building a minimalist, strictly-typed document Q&A backend using FastAPI, dependency-injector, and Langfuse. It analyses uploaded documents and answers questions about them. All model calls go to oMLX on localhost:7001 over its OpenAI-compatible API; loading and running models is oMLX's job, so never do it here. The provider examples below illustrate the pattern rather than classes to build here.
 
 Zero "Any": Strict type safety is non-negotiable. Use pydantic, typing.Protocol, and exact type hints. Use built-in typing modules as much as possible. For example, use 'list' instead of 'List', use 'dict' instead of 'Dict', etc.
 
-Formal DI: Use dependency_injector to map environment configurations to specific LLM provider implementations.
+Formal DI: Use dependency_injector to wire services to the adapters they need and to pass in settings.
 
 TDD First: Write the pytest suite using mocks for the external APIs before writing implementation.
 
@@ -16,7 +16,7 @@ Single File Responsibility: Each file must have exactly one primary responsibili
 
 Business-Centric Naming: Always use clear names for classes, attributes, and functions that describe business values and domain concepts, not programming functionality or technical implementation details.
 
-## 2. Four-Layer Architecture & Provider Strategy
+## 2. Four-Layer Architecture
 ### I. Domain Layer (/app/domain/)
 The **Domain Layer** is the heart of the software. It contains the business logic, rules, and core data structures. It must be completely isolated from external concerns like databases, APIs, or frameworks (e.g., FastAPI, OpenAI SDK).
 
@@ -87,13 +87,9 @@ class TextGenerationService:
 ### III. Infrastructure Layer (/app/infrastructure/)
 Contains the concrete adapters for the Domain Protocol.
 
-Examples to Implement:
+Example: OpenAIProvider(LLMProvider) calls oMLX with the openai Python SDK.
 
-MLXProvider(LLMProvider): Uses mlx-lm for local execution.
-
-OpenAIProvider(LLMProvider): Uses the openai Python SDK.
-
-Error Mapping: Each provider must catch its specific errors (e.g., openai.RateLimitError or MLX memory overflows) and re-raise them as a custom Domain error (e.g., LLMGenerationException).
+Error Mapping: Each provider must catch its specific errors (e.g., openai.APIConnectionError) and re-raise them as a custom Domain error (e.g., LLMError).
 
 ### IV. API Layer (/app/api/)
 FastAPI endpoints and request/response handling. This layer is completely ignorant of the underlying LLM provider.
@@ -110,27 +106,18 @@ FastAPI endpoints and request/response handling. This layer is completely ignora
 4. The **Service** returns a result which the **Route** then returns (possibly wrapped in a response DTO).
 
 ## 3. Dependency Injection Configuration
-Use dependency_injector.providers.Configuration to read environment variables (e.g., LLM_BACKEND=mlx, LLM_BACKEND=openai).
-
-Use a Factory or Selector in your Container to instantiate the correct Infrastructure class based on the environment variable.
+Use `app/config/app_setting.py` to read environment variables, and pass settings into constructors from your Container.
 
 Example DI setup for the Agent:
 
 Python
 # app/container.py
 from dependency_injector import containers, providers
-from app.infrastructure.mlx import MLXProvider
+from app.config.app_setting import app_setting
 from app.infrastructure.openai import OpenAIProvider
 
 class Container(containers.DeclarativeContainer):
-    config = providers.Configuration()
-    
-    # Factory that chooses the provider based on config
-    llm_provider = providers.Selector(
-        config.llm.backend,
-        mlx=providers.Singleton(MLXProvider, model_path=config.llm.mlx_path),
-        openai=providers.Factory(OpenAIProvider, api_key=config.llm.openai_key),
-    )
+    llm_provider = providers.Singleton(OpenAIProvider, base_url=app_setting.llm_server_url)
     
     text_generation_service = providers.Factory(
         TextGenerationService,
@@ -167,7 +154,7 @@ class OpenAIProvider(LLMProvider): # Main exported class
 class OpenAIProvider(LLMProvider): # Multiple main classes in one file
     ...
 
-class MLXProvider(LLMProvider): 
+class OpenAIEmbeddingProvider(EmbeddingProvider):
     ...
 ```
 
@@ -193,8 +180,6 @@ class OrderDataNode:
 ```
 
 ## 7. Workflow
-Plan: Diagram the Strategy Pattern for the new provider.
-
 Test: Write unit tests at the module level and API tests in `api_test/`.
 
 Implement: Create the adapter in /infrastructure/, wire it in app/container.py, and verify via tests.

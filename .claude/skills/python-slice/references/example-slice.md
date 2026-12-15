@@ -89,7 +89,7 @@ from app.util.exceptions import LLMError
 async def test_unreachable_model_server_is_reported_as_llm_error() -> None:
     client = AsyncMock(spec=AsyncOpenAI)
     client.chat.completions.create.side_effect = APIConnectionError(
-        request=httpx.Request("POST", "http://localhost:8001/v1/chat/completions")
+        request=httpx.Request("POST", "http://localhost:7001/v1/chat/completions")
     )
 
     with pytest.raises(LLMError):
