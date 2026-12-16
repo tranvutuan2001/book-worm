@@ -35,6 +35,12 @@ export default function Home() {
   // automatic behaviour (open while thinking, collapsed once the check starts).
   const [thoughtOverride, setThoughtOverride] = useState<boolean | null>(null);
   const [thoughtSeconds, setThoughtSeconds] = useState<number | null>(null);
+  // The question in the composer, owned here rather than by the input so a turn that fails cannot take
+  // what was typed away.
+  const [question, setQuestion] = useState('');
+  // True while the question in the composer has not been answered, because its turn failed. Its button then
+  // offers to ask it again, so re-asking takes one click and no retyping.
+  const [isUnanswered, setIsUnanswered] = useState(false);
   const [conversationId, setConversationId] = useState<string>();
   const [selectedDocument, setSelectedDocument] = useState<string | null>(null);
   const [showSidebar, setShowSidebar] = useState(false);
@@ -117,6 +123,10 @@ export default function Home() {
     };
 
     setMessages((prev) => [...prev, userMessage]);
+    // The question is on its way, so the composer is empty while the turn runs. A failed turn puts it back
+    // below, so nothing that was typed is lost.
+    setQuestion('');
+    setIsUnanswered(false);
     setIsLoading(true);
     setRestoreError(null);
     resetStreamingState();
@@ -135,6 +145,9 @@ export default function Home() {
         setUnfinishedThoughts((prev) => ({ ...prev, [errorMessage.id]: streamedText }));
       }
       setMessages((prev) => [...prev, errorMessage]);
+      // Nothing was answered, so the question comes back to the composer instead of being discarded.
+      setQuestion(content);
+      setIsUnanswered(true);
       resetStreamingState();
     };
 
@@ -429,6 +442,13 @@ export default function Home() {
             </main>
 
             <ChatInput
+              question={question}
+              onQuestionChange={(value) => {
+                // An edit is no longer the question that failed, so its button says "Send" again.
+                setQuestion(value);
+                setIsUnanswered(false);
+              }}
+              isUnanswered={isUnanswered}
               onSendMessage={handleSendMessage}
               disabled={isLoading || isRestoring}
               selectedDocument={selectedDocument}

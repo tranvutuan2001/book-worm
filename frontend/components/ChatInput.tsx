@@ -2,6 +2,13 @@ import { useState, KeyboardEvent } from 'react';
 import { ThinkingLevel } from '@/lib/schemas';
 
 interface ChatInputProps {
+  // The question in the composer, owned by the page so a turn that fails cannot take what was typed
+  // away: a failed question comes back here instead of being discarded.
+  question: string;
+  onQuestionChange: (question: string) => void;
+  // True while the question in the composer has not been answered, because its turn failed. Its button
+  // then offers to ask it again, so re-asking takes one click and no retyping.
+  isUnanswered: boolean;
   onSendMessage: (message: string) => void;
   disabled?: boolean;
   selectedDocument?: string | null;
@@ -10,13 +17,15 @@ interface ChatInputProps {
 }
 
 export default function ChatInput({
+  question,
+  onQuestionChange,
+  isUnanswered,
   onSendMessage,
   disabled,
   selectedDocument,
   thinkingLevel,
   onThinkingLevelChange,
 }: ChatInputProps) {
-  const [message, setMessage] = useState('');
   const [showAlert, setShowAlert] = useState(false);
 
   const handleSend = () => {
@@ -25,10 +34,9 @@ export default function ChatInput({
       setTimeout(() => setShowAlert(false), 3000);
       return;
     }
-    
-    if (message.trim() && !disabled) {
-      onSendMessage(message.trim());
-      setMessage('');
+
+    if (question.trim() && !disabled) {
+      onSendMessage(question.trim());
     }
   };
 
@@ -81,8 +89,8 @@ export default function ChatInput({
               message, so below sm the button drops under it and both keep their full width. */}
           <div className="flex flex-col gap-2 sm:flex-row">
             <textarea
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              value={question}
+              onChange={(e) => onQuestionChange(e.target.value)}
               onKeyDown={handleKeyPress}
               placeholder={selectedDocument ? "Type your message..." : "Select a book from the sidebar first..."}
               disabled={disabled}
@@ -91,10 +99,10 @@ export default function ChatInput({
             />
             <button
               onClick={handleSend}
-              disabled={!message.trim() || disabled}
+              disabled={!question.trim() || disabled}
               className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:bg-purple-300 disabled:cursor-not-allowed transition-all font-medium shadow-lg shadow-purple-400/30 hover:shadow-purple-500/40"
             >
-              Send
+              {isUnanswered ? 'Try again' : 'Send'}
             </button>
           </div>
         </div>

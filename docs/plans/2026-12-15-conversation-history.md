@@ -219,6 +219,10 @@ User's uncommitted files, to leave alone and keep out of commits: root `Pipfile`
   truncation treatment). The Next.js issue badge is a dev-mode artifact rendered into a fixed-position
   `<nextjs-portal>` element outside the app's React tree; it does not exist in production builds, and no app
   layout can move it.
+- **F6 reviewer's two should-fix observations are left (coordinator).** The draft state moved from ChatInput to the
+  route entry, so typing now re-renders the whole route; the reviewer notes nothing breaks, and the fix (memoise the
+  message list) is a refactor worth its own story. A retried question is sent with its own failure as history, which
+  was true of any follow-up before this story.
 
 ## Fix stories
 
@@ -247,7 +251,7 @@ User's uncommitted files, to leave alone and keep out of commits: root `Pipfile`
   - After: S3, S4, F1, F2
   - Scope: at 375×812 the "CURRENTLY READING harbour-guide…" banner is cut off at the right edge, the composer placeholder is truncated, and the Next.js issue badge sits on top of the input row.
   - Done when: at 375×812, nothing is laid out uncleanly: the banner, composer placeholder and input row are all reachable and not clipped or overlapped.
-- [ ] F6: the error state offers a retry control and keeps your draft
+- [x] F6: the error state offers a retry control and keeps your draft
   - Covers: experience review problem 4
   - After: S3, S4, F1, F2
   - Scope: with the model down, asking returns "Sorry, I encountered an error: Failed to generate answer. Please try again." — a readable message — but the composer is emptied and there is no retry/regenerate control, so re-asking means retyping.
