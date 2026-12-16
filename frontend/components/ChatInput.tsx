@@ -77,7 +77,9 @@ export default function ChatInput({
               <option value="xhigh">X-High</option>
             </select>
           </div>
-          <div className="flex gap-2">
+          {/* On a phone the message and the button cannot share a row without squeezing the
+              message, so below sm the button drops under it and both keep their full width. */}
+          <div className="flex flex-col gap-2 sm:flex-row">
             <textarea
               value={message}
               onChange={(e) => setMessage(e.target.value)}

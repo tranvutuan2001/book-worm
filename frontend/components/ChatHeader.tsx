@@ -7,8 +7,10 @@ export default function ChatHeader({ onToggleSidebar, selectedDocument }: ChatHe
   return (
     <header className="bg-white/95 backdrop-blur-md border-b border-purple-200 shadow-sm">
       <div className="max-w-4xl mx-auto px-4 py-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        {/* Three sections cannot share one row on a narrow screen without running off its edge,
+            so below lg the banner drops to a row of its own and keeps the full width. */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3 lg:flex-initial">
             {onToggleSidebar && (
               <button
                 onClick={onToggleSidebar}
@@ -56,7 +58,7 @@ export default function ChatHeader({ onToggleSidebar, selectedDocument }: ChatHe
           
           {/* Current Book Section */}
           {selectedDocument && (
-            <div className="flex-1 flex justify-center">
+            <div className="order-last w-full min-w-0 lg:order-none lg:flex lg:w-auto lg:flex-1 lg:justify-center">
               <div className="bg-linear-to-r from-purple-600 to-purple-700 text-white px-6 py-3 rounded-xl shadow-lg">
                 <div className="flex items-center gap-3">
                   <svg

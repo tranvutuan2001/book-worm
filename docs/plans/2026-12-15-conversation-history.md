@@ -213,6 +213,12 @@ User's uncommitted files, to leave alone and keep out of commits: root `Pipfile`
   distinguish "backend down" from "conversation does not exist" because the API client does not surface the
   status code, consistent with the existing ConversationList pattern; and the brief welcome-state flicker before
   restore is inherent to client-only storage under SSR.
+- **F5 reviewer's two should-fix observations are left (coordinator).** The composer clipping at lg and up with
+  the PDF viewer open is pre-existing — at ≥sm the composer renders byte-identically to before the fix — and F5's
+  scope is explicitly "at 375×812"; a later story could address it (cap the viewer's width, or give the textarea a
+  truncation treatment). The Next.js issue badge is a dev-mode artifact rendered into a fixed-position
+  `<nextjs-portal>` element outside the app's React tree; it does not exist in production builds, and no app
+  layout can move it.
 
 ## Fix stories
 
@@ -236,7 +242,7 @@ User's uncommitted files, to leave alone and keep out of commits: root `Pipfile`
   - After: S3, S4, F1, F2
   - Scope: a reload does not resume the last conversation: the chat area resets to a blank "Ready to chat! Ask me anything!" welcome state and the document selection clears; the transcript returns only by clicking its entry in Past Conversations.
   - Done when: after a reload, the last opened conversation is resumed with its messages, conversation id and selected document still there.
-- [ ] F5: the phone layout lays out cleanly
+- [x] F5: the phone layout lays out cleanly
   - Covers: experience review problem 3
   - After: S3, S4, F1, F2
   - Scope: at 375×812 the "CURRENTLY READING harbour-guide…" banner is cut off at the right edge, the composer placeholder is truncated, and the Next.js issue badge sits on top of the input row.
