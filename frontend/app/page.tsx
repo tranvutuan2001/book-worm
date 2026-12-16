@@ -10,7 +10,8 @@ import ConversationList from '@/components/ConversationList';
 import PDFViewer from '@/components/PDFViewer';
 import ThinkingBlock from '@/components/ThinkingBlock';
 import { Conversation, Message, Citation, ConversationRecord, ThinkingLevel } from '@/lib/schemas';
-import { sendStreamingMessage } from '@/lib/api';
+import { getConversation, sendStreamingMessage } from '@/lib/api';
+import { forgetOpenConversation, loadOpenConversationId, rememberOpenConversation } from '@/lib/open-conversation';
 
 // Message ids must be unique because they are used as React keys. Date.now()
 // alone is not enough: two messages created in the same millisecond (the user
@@ -41,6 +42,12 @@ export default function Home() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   const [selectionId, setSelectionId] = useState(0);
+  // True while the conversation that was open when the page last closed is being read back, so the
+  // chat does not offer a composer whose question would be sent without that conversation's history.
+  const [isRestoring, setIsRestoring] = useState(false);
+  // Why the last open conversation could not be read back, or null. The reason stays on screen until
+  // the user does something that replaces it, such as asking a question or picking another document.
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   // Raised whenever a conversation has been opened or continued, so the sidebar reads the stored
   // conversations again instead of waiting for a manual reload.
   const [refreshToken, setRefreshToken] = useState(0);
@@ -57,6 +64,33 @@ export default function Home() {
   useEffect(() => {
     scrollToBottom();
   }, [messages, streamingThought, isVerifying]);
+
+  // A reload resumes the conversation that was open when the page last closed. Only its id was kept on
+  // this machine; the messages, the conversation id and the selected document come from the stored record
+  // itself, read back through the same client an entry click uses.
+  const restoreLastOpenConversation = async () => {
+    const savedId = loadOpenConversationId();
+    if (!savedId) return;
+    setIsRestoring(true);
+    setRestoreError(null);
+    try {
+      const record = await getConversation(savedId);
+      setMessages(record.message_list);
+      setSelectedDocument(record.document_name);
+      setConversationId(record.id);
+    } catch (error) {
+      console.error('Failed to restore the last conversation:', error);
+      setRestoreError('Could not load your last conversation.');
+    } finally {
+      setIsRestoring(false);
+    }
+  };
+
+  // The saved id is read once when the page loads, before anything can be typed: a reload puts the
+  // conversation back on screen instead of discarding it.
+  useEffect(() => {
+    restoreLastOpenConversation();
+  }, []);
 
   const resetStreamingState = () => {
     setStreamingThought('');
@@ -84,6 +118,7 @@ export default function Home() {
 
     setMessages((prev) => [...prev, userMessage]);
     setIsLoading(true);
+    setRestoreError(null);
     resetStreamingState();
 
     let streamedText = '';
@@ -139,6 +174,9 @@ export default function Home() {
         onDone: (event) => {
           // Update conversation ID from response
           setConversationId(event.conversation_id);
+          // The exchange is stored only once the turn completes, so the pointer is written here:
+          // a failed or interrupted turn can never leave an id naming a conversation that was not saved.
+          rememberOpenConversation(event.conversation_id);
 
           const assistantMessage: Message = {
             id: nextMessageId(),
@@ -191,6 +229,9 @@ export default function Home() {
       setUnfinishedThoughts({});
       setConversationId(undefined);
       setSelectedCitation(null);
+      setRestoreError(null);
+      // No conversation is open any more, so a reload starts a fresh chat instead of resuming one.
+      forgetOpenConversation();
     }
   };
 
@@ -203,6 +244,9 @@ export default function Home() {
     setConversationId(record.id);
     setSelectedDocument(record.document_name);
     setSelectedCitation(null);
+    setRestoreError(null);
+    // A reload from now on resumes this conversation, the one that is open on screen.
+    rememberOpenConversation(record.id);
     setRefreshToken((token) => token + 1);
   };
 
@@ -288,30 +332,48 @@ export default function Home() {
             <main className="flex-1 overflow-y-auto">
               <div className="max-w-4xl mx-auto px-4 py-6">
                 {/* Chat Messages */}
-                {messages.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-full text-center py-12">
-                    <div className="w-20 h-20 bg-linear-to-br from-purple-600 to-blue-600 rounded-2xl flex items-center justify-center mb-6 shadow-2xl shadow-purple-400/50 animate-pulse">
-                      <svg
-                        className="w-10 h-10 text-white"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
-                        />
-                      </svg>
-                    </div>
-                    <h2 className="text-3xl font-bold bg-linear-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent mb-3">
-                      Ready to chat!
-                    </h2>
-                    <p className="text-gray-600 max-w-md text-lg">
-                      Ask me anything! I can help you analyze documents and answer your questions.
-                    </p>
+                {isRestoring ? (
+                  <div className="flex flex-col items-center justify-center h-full text-center py-12" role="status">
+                    <div className="w-6 h-6 border-2 border-purple-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+                    <p className="text-gray-600">Loading your last conversation...</p>
                   </div>
+                ) : messages.length === 0 ? (
+                  restoreError ? (
+                    <div className="flex flex-col items-center justify-center h-full text-center py-12">
+                      <p className="text-red-600 mb-2">{restoreError}</p>
+                      <button
+                        type="button"
+                        onClick={restoreLastOpenConversation}
+                        className="px-4 py-2 text-sm bg-purple-600 text-white rounded hover:bg-purple-700 transition-colors"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center h-full text-center py-12">
+                      <div className="w-20 h-20 bg-linear-to-br from-purple-600 to-blue-600 rounded-2xl flex items-center justify-center mb-6 shadow-2xl shadow-purple-400/50 animate-pulse">
+                        <svg
+                          className="w-10 h-10 text-white"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
+                          />
+                        </svg>
+                      </div>
+                      <h2 className="text-3xl font-bold bg-linear-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent mb-3">
+                        Ready to chat!
+                      </h2>
+                      <p className="text-gray-600 max-w-md text-lg">
+                        Ask me anything! I can help you analyze documents and answer your questions.
+                      </p>
+                    </div>
+                  )
                 ) : (
                   <div className="space-y-4">
                     {messages.map((message) => (
@@ -368,7 +430,7 @@ export default function Home() {
 
             <ChatInput
               onSendMessage={handleSendMessage}
-              disabled={isLoading}
+              disabled={isLoading || isRestoring}
               selectedDocument={selectedDocument}
               thinkingLevel={thinkingLevel}
               onThinkingLevelChange={setThinkingLevel}

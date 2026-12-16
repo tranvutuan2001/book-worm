@@ -209,6 +209,10 @@ User's uncommitted files, to leave alone and keep out of commits: root `Pipfile`
   `loadConversations` (functionally correct; the callback is recreated each render), and the timestamp label
   shows no year (only matters for two conversations stored in the same second, which the millisecond-precision
   `updated_at` makes impossible to confuse in practice). Neither changes what a user sees.
+- **F4 reviewer's two non-blocking observations are left (coordinator).** The restore failure message cannot
+  distinguish "backend down" from "conversation does not exist" because the API client does not surface the
+  status code, consistent with the existing ConversationList pattern; and the brief welcome-state flicker before
+  restore is inherent to client-only storage under SSR.
 
 ## Fix stories
 
@@ -227,7 +231,7 @@ User's uncommitted files, to leave alone and keep out of commits: root `Pipfile`
   - After: S3, S4, F1, F2
   - Scope: the list is fetched only on page load and never re-fetched after a turn, so a conversation you just had does not appear or re-order until a manual reload. Also, entries carry no timestamp or id, so two conversations on the same document with the same first question render as visually identical rows.
   - Done when: the list re-fetches when a conversation is opened or continued, and each entry shows enough to tell it apart (such as the document and first question, plus a timestamp or id).
-- [ ] F4: reload resumes the open conversation instead of discarding it
+- [x] F4: reload resumes the open conversation instead of discarding it
   - Covers: experience review problem 2
   - After: S3, S4, F1, F2
   - Scope: a reload does not resume the last conversation: the chat area resets to a blank "Ready to chat! Ask me anything!" welcome state and the document selection clears; the transcript returns only by clicking its entry in Past Conversations.
