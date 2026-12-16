@@ -41,6 +41,9 @@ export default function Home() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [selectedCitation, setSelectedCitation] = useState<Citation | null>(null);
   const [selectionId, setSelectionId] = useState(0);
+  // Raised whenever a conversation has been opened or continued, so the sidebar reads the stored
+  // conversations again instead of waiting for a manual reload.
+  const [refreshToken, setRefreshToken] = useState(0);
   // True while the finished draft is being checked.
   const [isVerifying, setIsVerifying] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -161,6 +164,8 @@ export default function Home() {
       showFailure(error instanceof Error ? error.message : 'Unknown error');
     } finally {
       setIsLoading(false);
+      // The turn has ended, so a conversation has been stored or updated: read the list again.
+      setRefreshToken((token) => token + 1);
     }
   };
 
@@ -198,6 +203,7 @@ export default function Home() {
     setConversationId(record.id);
     setSelectedDocument(record.document_name);
     setSelectedCitation(null);
+    setRefreshToken((token) => token + 1);
   };
 
   return (
@@ -255,7 +261,7 @@ export default function Home() {
             />
 
             {/* Stored conversations, most recent first */}
-            <ConversationList onOpen={handleOpenConversation} />
+            <ConversationList onOpen={handleOpenConversation} refreshToken={refreshToken} />
           </div>
         </div>
       </div>

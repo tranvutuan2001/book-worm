@@ -205,6 +205,10 @@ User's uncommitted files, to leave alone and keep out of commits: root `Pipfile`
 - **`docs/ARCHITECTURE.md` is updated at conformance time, by its owner (architect).** The Data table's
   "Conversations | Browser memory only" row, the Contracts table with the new GET endpoints, and this plan's
   decisions move there when the feature ships.
+- **F3 reviewer's two should-fix observations are left (coordinator).** The `useEffect` dependency array omits
+  `loadConversations` (functionally correct; the callback is recreated each render), and the timestamp label
+  shows no year (only matters for two conversations stored in the same second, which the millisecond-precision
+  `updated_at` makes impossible to confuse in practice). Neither changes what a user sees.
 
 ## Fix stories
 
@@ -218,3 +222,23 @@ User's uncommitted files, to leave alone and keep out of commits: root `Pipfile`
   - After: S1, S2, S3, S4
   - Scope: update the Data table row to describe on-disk storage under `backend/conversations/`, and add the two GET endpoints (`GET /conversations` and `GET /conversations/{id}`) to the Contracts table.
   - Done when: `docs/ARCHITECTURE.md` accurately describes the conversation storage and the new read endpoints.
+- [x] F3: the Past Conversations list is live and entries are tellable apart
+  - Covers: experience review problem 1
+  - After: S3, S4, F1, F2
+  - Scope: the list is fetched only on page load and never re-fetched after a turn, so a conversation you just had does not appear or re-order until a manual reload. Also, entries carry no timestamp or id, so two conversations on the same document with the same first question render as visually identical rows.
+  - Done when: the list re-fetches when a conversation is opened or continued, and each entry shows enough to tell it apart (such as the document and first question, plus a timestamp or id).
+- [ ] F4: reload resumes the open conversation instead of discarding it
+  - Covers: experience review problem 2
+  - After: S3, S4, F1, F2
+  - Scope: a reload does not resume the last conversation: the chat area resets to a blank "Ready to chat! Ask me anything!" welcome state and the document selection clears; the transcript returns only by clicking its entry in Past Conversations.
+  - Done when: after a reload, the last opened conversation is resumed with its messages, conversation id and selected document still there.
+- [ ] F5: the phone layout lays out cleanly
+  - Covers: experience review problem 3
+  - After: S3, S4, F1, F2
+  - Scope: at 375×812 the "CURRENTLY READING harbour-guide…" banner is cut off at the right edge, the composer placeholder is truncated, and the Next.js issue badge sits on top of the input row.
+  - Done when: at 375×812, nothing is laid out uncleanly: the banner, composer placeholder and input row are all reachable and not clipped or overlapped.
+- [ ] F6: the error state offers a retry control and keeps your draft
+  - Covers: experience review problem 4
+  - After: S3, S4, F1, F2
+  - Scope: with the model down, asking returns "Sorry, I encountered an error: Failed to generate answer. Please try again." — a readable message — but the composer is emptied and there is no retry/regenerate control, so re-asking means retyping.
+  - Done when: after an error, the composer keeps your draft and offers a retry control to re-ask without retyping.
