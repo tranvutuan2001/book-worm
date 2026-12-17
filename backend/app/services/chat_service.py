@@ -281,9 +281,7 @@ class ChatService:
             raise DocumentNotFoundError("Document name is required")
         doc_path = app_setting.data_storage_path / document_name
         if not doc_path.exists():
-            raise DocumentNotFoundError(
-                f"Document '{document_name}' not found at {doc_path}"
-            )
+            raise DocumentNotFoundError("Document not found")
 
     async def _generate_answer(
         self,

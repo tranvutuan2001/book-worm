@@ -120,6 +120,13 @@ def test_get_returns_422_when_id_is_malformed(client: TestClient, conversation_s
     conversation_service.get_conversation.assert_not_called()
 
 
+def test_get_returns_422_when_id_is_too_long(client: TestClient, conversation_service: MagicMock) -> None:
+    response = client.get("/conversations/" + "a" * 251)
+
+    assert response.status_code == 422
+    conversation_service.get_conversation.assert_not_called()
+
+
 def test_get_returns_500_when_the_read_fails(client: TestClient, conversation_service: MagicMock) -> None:
     conversation_service.get_conversation.side_effect = RuntimeError("read failed")
 

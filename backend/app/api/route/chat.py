@@ -45,10 +45,10 @@ async def ask(
             timestamp=payload.timestamp,
             citations=citations,
         )
-    except DocumentNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
-    except LLMError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+    except DocumentNotFoundError:
+        raise HTTPException(status_code=404, detail="Document not found")
+    except LLMError:
+        raise HTTPException(status_code=502, detail="Failed to generate answer. Please try again.")
     except HTTPException:
         raise
     except Exception as exc:

@@ -56,6 +56,7 @@ async def list_conversations(
 async def get_conversation(
     conversation_id: str = Path(
         pattern=r"^[A-Za-z0-9_-]+$",
+        max_length=250,
         description="The id of the conversation to read, as assigned by the client",
     ),
     service: ConversationService = Depends(Provide[Container.conversation_service]),
