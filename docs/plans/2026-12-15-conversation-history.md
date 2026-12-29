@@ -284,6 +284,11 @@ User's uncommitted files, to leave alone and keep out of commits: root `Pipfile`
   - After: S3, S4, F1–F6
   - Scope: the API accepts empty questions (empty `messages` list, or a message with empty/whitespace-only content). Validation must reject these cases early with a clean error, rather than accepting them and failing later.
   - Done when: an empty question or empty message list returns a clean validation error (422) before any processing occurs.
+- [ ] F11: a failed store fails the turn with 500, not 502
+  - Covers: conformance review finding 2 (storage error misdescribed as generation failure)
+  - After: S1, S2, S3, S4, F1–F10
+  - Scope: when a conversation store fails (e.g., disk write error), the `/ask` route currently catches `ConversationStorageError` in the broad exception handler and returns 502 "Failed to generate answer. Please try again." This misdescribes a storage failure as a generation failure. The route must catch `ConversationStorageError` explicitly and return 500 with a generic message, before the broad `except Exception`.
+  - Done when: a failed store returns 500 with a generic message that does not mention "generate" or "answer", matching the pattern used by other storage failures in the codebase.
 
 ## Review (Step 7)
 

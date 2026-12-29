@@ -11,7 +11,7 @@ from app.api.dto.ask_request import AskRequest
 from app.api.dto.ask_response import AskResponse
 from app.api.mapper.chat_mapper import ChatMapper
 from app.container import Container
-from app.util.exceptions import DocumentNotFoundError, LLMError
+from app.util.exceptions import ConversationStorageError, DocumentNotFoundError, LLMError
 from app.services.chat_service import ChatService
 
 logger = logging.getLogger("app.api")
@@ -49,6 +49,8 @@ async def ask(
         raise HTTPException(status_code=404, detail="Document not found")
     except LLMError:
         raise HTTPException(status_code=502, detail="Failed to generate answer. Please try again.")
+    except ConversationStorageError:
+        raise HTTPException(status_code=500, detail="Internal server error")
     except HTTPException:
         raise
     except Exception as exc:
@@ -136,6 +138,11 @@ async def ask_stream(
                         # Skip other events (unknown or no-content)
                         continue
 
+        except ConversationStorageError:
+            if not terminal_event_emitted:
+                error_data = {"message": "Internal server error"}
+                yield f"event: error\n"
+                yield f"data: {json.dumps(error_data, ensure_ascii=False)}\n\n"
         except Exception as exc:
             logger.error("Unhandled error in /ask/stream: %s", exc, exc_info=True)
             # Only emit an error event if no terminal event has been emitted yet.

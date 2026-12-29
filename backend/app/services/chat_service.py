@@ -14,7 +14,7 @@ import uuid
 from typing import AsyncGenerator
 
 from langfuse import observe
-from app.util.exceptions import DocumentNotFoundError, LLMError
+from app.util.exceptions import ConversationStorageError, DocumentNotFoundError, LLMError
 from app.config.app_setting import app_setting
 from app.domain.entity.agent import Agent
 from app.domain.entity.message import Message
@@ -152,7 +152,7 @@ class ChatService:
             end_request_logging(response_summary=verified, success=True)
             return verified, citations
 
-        except (DocumentNotFoundError, LLMError):
+        except (DocumentNotFoundError, LLMError, ConversationStorageError):
             raise
         except Exception as exc:
             end_request_logging(response_summary=str(exc), success=False)
