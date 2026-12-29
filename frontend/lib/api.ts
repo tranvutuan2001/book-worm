@@ -2,6 +2,8 @@ import {
   Conversation,
   AskResponse,
   AskResponseSchema,
+  ConversationRecord,
+  ConversationRecordSchema,
   ConversationsResponse,
   ConversationsResponseSchema,
   DocumentsResponse,
@@ -92,6 +94,23 @@ export async function listConversations(): Promise<ConversationsResponse> {
 
   const data = await response.json();
   return ConversationsResponseSchema.parse(data);
+}
+
+/** The whole record stored under one id: its messages, conversation id and selected document. */
+export async function getConversation(conversationId: string): Promise<ConversationRecord> {
+  const response = await fetch(`${API_BASE_URL}/conversations/${encodeURIComponent(conversationId)}`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to load the conversation: ${response.statusText}`);
+  }
+
+  const data = await response.json();
+  return ConversationRecordSchema.parse(data);
 }
 
 interface StreamingMessageCallbacks {

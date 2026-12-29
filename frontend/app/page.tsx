@@ -9,7 +9,7 @@ import DocumentList from '@/components/DocumentList';
 import ConversationList from '@/components/ConversationList';
 import PDFViewer from '@/components/PDFViewer';
 import ThinkingBlock from '@/components/ThinkingBlock';
-import { Conversation, Message, Citation, ThinkingLevel } from '@/lib/schemas';
+import { Conversation, Message, Citation, ConversationRecord, ThinkingLevel } from '@/lib/schemas';
 import { sendStreamingMessage } from '@/lib/api';
 
 // Message ids must be unique because they are used as React keys. Date.now()
@@ -189,6 +189,17 @@ export default function Home() {
     }
   };
 
+  // Opening a stored conversation puts it back on screen exactly as it was stored: the
+  // messages, the conversation id and the selected document all come from the record, so a
+  // follow-up question is sent with that conversation's history as context.
+  const handleOpenConversation = (record: ConversationRecord) => {
+    setMessages(record.message_list);
+    setUnfinishedThoughts({});
+    setConversationId(record.id);
+    setSelectedDocument(record.document_name);
+    setSelectedCitation(null);
+  };
+
   return (
     <div className="flex flex-1 overflow-hidden bg-linear-to-br from-purple-50 via-white to-blue-50">
       {/* Left Sidebar - Documents */}
@@ -244,7 +255,7 @@ export default function Home() {
             />
 
             {/* Stored conversations, most recent first */}
-            <ConversationList />
+            <ConversationList onOpen={handleOpenConversation} />
           </div>
         </div>
       </div>

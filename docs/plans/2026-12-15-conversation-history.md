@@ -136,7 +136,7 @@ checking is committed.
   - Done when: in the browser with `run-app`: ask a question, get an answer, reload the page — the
     conversation appears in the sidebar with its document and first question; an empty storage shows an empty
     state that says what is missing and what to do next.
-- [ ] S4 frontend: an opened conversation can be read and continued
+- [x] S4 frontend: an opened conversation can be read and continued
   - Covers: AC1, AC3, AC4, AC5
   - After: S3
   - Size: about 3 files

@@ -42,6 +42,16 @@ export const ConversationsResponseSchema = z.object({
   conversations: z.array(ConversationSummarySchema),
 });
 
+// One stored conversation as the read endpoint returns it: the whole record on disk,
+// with its messages in order. Unlike the request shape above, the stored record carries
+// `updated_at` and no thinking level.
+export const ConversationRecordSchema = z.object({
+  id: z.string(),
+  document_name: z.string().nullable(),
+  message_list: z.array(MessageSchema),
+  updated_at: z.number(),
+});
+
 // Ask endpoint response
 export const AskResponseSchema = z.object({
   message: z.string(),
@@ -76,6 +86,7 @@ export type Message = z.infer<typeof MessageSchema>;
 export type Conversation = z.infer<typeof ConversationSchema>;
 export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
 export type ConversationsResponse = z.infer<typeof ConversationsResponseSchema>;
+export type ConversationRecord = z.infer<typeof ConversationRecordSchema>;
 export type AskResponse = z.infer<typeof AskResponseSchema>;
 export type Citation = z.infer<typeof CitationSchema>;
 export type DocumentStatus = z.infer<typeof DocumentStatusSchema>;
