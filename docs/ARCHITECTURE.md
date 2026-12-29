@@ -11,7 +11,7 @@ Browser ──▶ frontend (Next.js)
    └──────▶ backend (FastAPI) ──▶ oMLX (localhost:7001, OpenAI-compatible)
               │
               ▼
-        document storage (files)
+      documents and conversations (files)
 ```
 
 The browser loads the pages from the frontend and calls the backend directly. Everything runs on one
@@ -20,7 +20,7 @@ Apple Silicon machine.
 | Part | Responsible for | Must not |
 |---|---|---|
 | `frontend/` | Presentation and interaction; the PDF viewer that Document Chat uses, which runs entirely in the browser | Call oMLX directly, or decide what an answer says |
-| `backend/` | Documents and their analysis, retrieval, prompts, answering, checking answers | Load or run models, or depend on a particular model outside its settings and `infrastructure/llm_connector/` |
+| `backend/` | Documents and their analysis, retrieval, prompts, answering, checking answers, and the conversations stored on this machine | Load or run models, or depend on a particular model outside its settings and `infrastructure/llm_connector/` |
 
 ## Contracts
 
@@ -28,6 +28,7 @@ Apple Silicon machine.
 |---|---|---|
 | frontend → backend | `POST /upload`, `GET /documents`, `GET /documents/{name}/file`, `POST /documents/{name}/summarize`, `POST /ask` | `backend/app/api/dto/`, mirrored in `frontend/lib/schemas.ts` |
 | frontend → backend | `POST /ask/stream`, the same request as `/ask`, answered with server-sent events. The chat uses this one | `backend/app/api/route/chat.py`, mirrored in `frontend/lib/schemas.ts` and read by `frontend/lib/event-stream.ts` |
+| frontend → backend | `GET /conversations`, which lists every stored conversation as a summary, most recent first, and `GET /conversations/{conversation_id}`, which returns one whole record. An id matches `^[A-Za-z0-9_-]+$` on both, 422 on a malformed one, 404 "Conversation not found" for an unknown one | `backend/app/api/route/conversation.py`, mirrored in `frontend/lib/schemas.ts` and called by `frontend/lib/api.ts` |
 | backend → oMLX | `POST /v1/chat/completions`, `POST /v1/embeddings` | oMLX provides an OpenAI-compatible API on localhost:7001 |
 
 The `api-contract` skill describes how to change a contract.
@@ -60,6 +61,8 @@ What must stay true:
   says so.
 - After the stream has started, every failure is an `error` event, because the status 200 has already been sent.
 - The frontend ignores events it does not know, so the backend can add one first.
+- `/ask` and `/ask/stream` both store the completed exchange — the messages the request carried plus the answer
+  just produced — before the turn ends. A failed store fails the turn, never a silent loss.
 
 ## Data
 
@@ -67,7 +70,7 @@ What must stay true:
 |---|---|---|
 | Documents and their analysis | `backend/0_data/<name>_<timestamp>/` | The PDF plus JSON files for chunks, summaries and embeddings. These files are also the record of a document's status. |
 | Generated summaries | `backend/pdf/` | |
-| Conversations | Browser memory only | The client sends the whole conversation with each question |
+| Conversations | `backend/conversations/<id>.json`, one file per conversation, overridable with `CONVERSATION_STORAGE_PATH` | The whole exchange: its id, the document it was about, its message list and its update time. Written before a turn ends, so a failed store fails the turn |
 | Traces | Langfuse on this machine | Contain questions and document text |
 | Logs | `logs/` in the folder the backend was started from, so `backend/logs/` in real use. `start-app` also keeps its own in `.claude/skills/start-app/scripts/.running/` until it stops the app | Contain section summaries, and questions and answers from `/ask` |
 
@@ -86,7 +89,7 @@ Two skills start the local processes (decision 10):
 | | `start-app` | `run-app` |
 |---|---|---|
 | For | The user's own use | Trying, testing and reviewing |
-| Documents | The user's library | Temporary, deleted when it stops |
+| Documents and conversations | The user's library | Temporary, deleted when it stops |
 | Ports | 8000 and 3000 on 0.0.0.0 | Any free ports |
 
 `start-app` imports its process handling from `run-app/scripts/app_stack.py`. No automated check covers either
@@ -115,16 +118,17 @@ names the decision that replaced it.
 | 9 | 2026-12-15 | Delete the llm-server code, which decision 2 took out of use but left in the repository | Nothing depends on it, and it kept checks, skills and rules alive for a service that does not run. Git history has the code | Falling back to our own model server without a new decision |
 | 10 | 2026-12-15 | Start the app for real use and for trying it out with two separate commands, `start-app` and `run-app`. They share process handling, not options. `start-app` stops only processes it can prove it started. It listens on 0.0.0.0, which the user chose later the same day; it was 127.0.0.1 only | No wrong option can point a test at the user's documents (decision 6). The user runs the app in a Docker sandbox, whose published ports reach it only on 0.0.0.0 | A `run-app` option for the real library; stopping processes by name |
 | 11 | 2026-12-15 | Delete the PDF Editor feature: the `/pdf-editor` route with its components and utils, the `config/` modules, `lib/pdf-document-converter.ts` and `lib/pdf-document-schema.ts`, the three `slate` dependencies and its navigation link. The PDF viewer that Document Chat uses stays | The user no longer needs the feature. It ran entirely in the browser, so nothing in the backend referred to it. Git history has the code | Offering document writing, formatting or PDF export in the web app without a new decision |
+| 12 | 2026-12-16 | Store a conversation on this machine as one JSON file per conversation under `backend/conversations/`, written before a turn ends and read back by two GET endpoints. No database and no separate "save conversation" endpoint | A conversation is one small object, so a directory of files reads, writes and reviews by hand like the analysis files beside it, and nothing new has to run. `/ask` and `/ask/stream` already carry the whole message list, so a second endpoint would repeat that shape and let a turn end unstored | SQLite or another database, to migrate and query; best-effort storage that loses an exchange without saying so; a conversation file inside `0_data/`, which is read as one document |
 
 ## Deviations
 
 Where reality departs from the structure above, worst first. Found on 2026-12-11 by reading the code and the
-deployment manifests (removed by decision 7) and by running the app, and revised on 2026-12-14 and 2026-12-15.
-The images and `docker-compose.yaml` were not built or run.
+deployment manifests (removed by decision 7) and by running the app, and revised on 2026-12-14, 2026-12-15
+and 2026-12-16. The images and `docker-compose.yaml` were not built or run.
 
 | Deviation | Consequence |
 |---|---|
-| The backend has no login and accepts requests from any web origin. `start-app`, `python main.py` and `docker-compose.yaml` also open it on every network interface | A web page the user has open can list, read and add documents, unless the browser blocks it. Other machines on the same network can too, except when `start-app` runs in the user's Docker sandbox, whose ports are open to this machine only. This breaks decision 5. For `start-app` the user chose this address (decision 10) |
+| The backend has no login and accepts requests from any web origin. `start-app`, `python main.py` and `docker-compose.yaml` also open it on every network interface | A web page the user has open can list, read and add documents, and to list and read every stored conversation, unless the browser blocks it. Other machines on the same network can too, except when `start-app` runs in the user's Docker sandbox, whose ports are open to this machine only. This breaks decision 5. For `start-app` the user chose this address (decision 10) |
 | Nothing in the code keeps traces on this machine. Where they go depends only on Langfuse's own environment variables, and its SDK uses the hosted service when no address is set | With Langfuse keys but no address in the environment, questions and document text leave this machine. This breaks decision 5 |
 | The backend logs section summaries, and questions and answers from `/ask` | Whoever shares a log, or an agent that reads one, takes document text off this machine |
 | `backend/Dockerfile` copies a `requirements.txt` that was removed on 2026-05-02 and uses Python 3.11, while the Pipfile needs 3.13 | The backend image cannot be built |
@@ -134,6 +138,6 @@ The images and `docker-compose.yaml` were not built or run.
 | Analysis runs inside the web process, and its result is inferred from which files exist | A failed or interrupted analysis looks like one that is still running, forever |
 | The chat does not tie a running answer to the document it was asked about | If the user switches documents while waiting, the answer lands in the other document's chat and goes to the model with the next question there |
 | Analysis files do not record the settings and model that produced them | After a change to either, old documents give wrong results without an error |
-| `docker-compose.yaml` gives the backend no volume, and `backend/.dockerignore` leaves out `0_data/` but not `pdf/` | Once the image builds, documents uploaded to the backend container are lost when it is recreated, and the image carries a copy of the generated summaries in `backend/pdf/` |
+| `docker-compose.yaml` gives the backend no volume, and `backend/.dockerignore` leaves out `0_data/` but not `pdf/` or `conversations/` | Once the image builds, documents uploaded to the backend container are lost when it is recreated, and the image carries a copy of the generated summaries in `backend/pdf/` and any conversation stored in `backend/conversations/` |
 | Backend services import infrastructure directly, and the domain has no Protocols | Decision 4 does not hold in the backend |
 | `backend/README.md` still describes the backend loading models itself, and `backend/Pipfile` still installs `mlx`, `mlx-lm`, `mlx-vlm`, `torch` and `transformers`, which no backend code imports | Contradicts decision 2. The README leads to downloads and settings that nothing uses, and `mlx-metal` is only for macOS, so it also stands in the way of the backend image |

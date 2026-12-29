@@ -213,7 +213,7 @@ User's uncommitted files, to leave alone and keep out of commits: root `Pipfile`
   - After: S1, S2, S3, S4
   - Scope: add `"CONVERSATION_STORAGE_PATH": str(directory / LIBRARY / "conversations")` to the dict returned by `backend_environment()` in `.claude/skills/run-app/scripts/app_stack.py`, mirroring the two existing lines for data and pdf. This is a one-line change in a shared tool, and the plan's S1 scope explicitly requires it.
   - Done when: a reviewer running the app via `run-app` has every stored conversation written to the stack's temporary directory, not to the real `backend/conversations/` directory.
-- [ ] F2: update `docs/ARCHITECTURE.md` to describe on-disk storage and the new read endpoints
+- [x] F2: update `docs/ARCHITECTURE.md` to describe on-disk storage and the new read endpoints
   - Covers: must-fix item 2 from architect conformance check
   - After: S1, S2, S3, S4
   - Scope: update the Data table row to describe on-disk storage under `backend/conversations/`, and add the two GET endpoints (`GET /conversations` and `GET /conversations/{id}`) to the Contracts table.
