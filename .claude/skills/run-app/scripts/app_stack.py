@@ -156,6 +156,7 @@ def backend_environment(root: Path, directory: Path, model_url: str) -> dict[str
         "KMP_DUPLICATE_LIB_OK": "TRUE",
         "DATA_STORAGE_PATH": str(directory / LIBRARY / "data"),
         "PDF_STORAGE_PATH": str(directory / LIBRARY / "pdf"),
+        "CONVERSATION_STORAGE_PATH": str(directory / LIBRARY / "conversations"),
         "LLM_SERVER_URL": f"{model_url}/v1",
         "LANGFUSE_TRACING_ENABLED": "false",
     }
