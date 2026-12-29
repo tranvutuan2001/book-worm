@@ -9,6 +9,7 @@ to HTTP responses by the API route layer.
 """
 
 import logging
+import re
 import time
 import uuid
 from typing import AsyncGenerator
@@ -45,14 +46,18 @@ _CHAT_TOOL_TYPES = (
 VERIFICATION_SYSTEM_PROMPT: str = (
     "You are a strict verification assistant.\n"
     "Your task is to check whether the provided answer correctly addresses "
-    "the given task.\n"
+    "the given task, and return only the corrected answer.\n"
     "CRITICAL RULES:\n"
     "  - Use only information verifiable with the provided tools.\n"
     "  - Remove any claims that cannot be verified.\n"
     "  - Do NOT add information from your own knowledge.\n"
     "  - Do NOT make assumptions beyond what tools confirm.\n"
     "  - If uncertain, remove the questionable content rather than keeping it.\n"
-    "Return only the fact-checked final answer with no meta-commentary."
+    "Your entire response must be the answer itself, and nothing else.\n"
+    "Do NOT begin with a label or prefix such as 'Verified answer:' or\n"
+    "'Fact-checked answer:', and do NOT add any meta-commentary, a preamble,\n"
+    "an explanation of your process, or closing remarks. Start directly with the\n"
+    "first word of the answer."
 )
 
 DOCUMENT_ASSISTANT_SYSTEM_PROMPT: str = (
@@ -67,6 +72,32 @@ DOCUMENT_ASSISTANT_SYSTEM_PROMPT: str = (
     'If the answer cannot be found even after using the tools, respond with:\n'
     '"The provided data is not sufficient to answer this question."'
 )
+
+# A leading meta-label such as "Verified answer:" is framing the verification step adds,
+# not part of the answer. The prompt asks the model to omit it, but a local model does
+# not always comply, so a deterministic strip is the safety net that keeps the displayed
+# answer clean. Only a *leading* label followed by a separator is removed, so the same
+# words appearing inside an ordinary sentence are left untouched.
+_VERIFICATION_META_LABEL = re.compile(
+    r"^\s*(?:here\s+(?:is|'s)\s+)?(?:the\s+)?"
+    r"(?:verified|fact[- ]?checked|final|corrected)\s+"
+    r"(?:answer|response)(?:\s+is)?\s*[:\-–—]\s*",
+    re.IGNORECASE,
+)
+
+
+def _strip_verification_meta(text: str) -> str:
+    """Remove a leading verification meta-label so the user sees only the answer.
+
+    Args:
+        text: The raw output of the verification step.
+
+    Returns:
+        The text with one leading meta-label (and its separator) removed, trimmed of
+        surrounding whitespace. Text without a leading label is returned unchanged.
+    """
+    return _VERIFICATION_META_LABEL.sub("", text, count=1).strip()
+
 
 class ChatService:
     """Handles the document Q&A use case."""
@@ -320,7 +351,9 @@ class ChatService:
             f"Conversation Context:\n{context}\n\n"
             f"Current User Query: {current_query}\n\n"
             f"Answer to Review:\n{answer}\n\n"
-            "Verify every factual claim using tools. Return the verified final answer."
+            "Verify every factual claim using tools. Return only the corrected answer "
+            "itself, starting directly with its first word — no label, no preamble, "
+            "no meta-commentary."
         )
 
         verification_message = [
@@ -342,6 +375,9 @@ class ChatService:
                 message_list=verification_message,
                 domain_agent=verify_agent,
             )
+            # The model may still prepend a meta-label despite the instructions, so strip
+            # one leading label deterministically before the text becomes the answer.
+            verified = _strip_verification_meta(verified)
             req_logger.info("Verification complete (%d chars)", len(verified))
             return verified
         except Exception as exc:
