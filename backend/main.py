@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.infrastructure.logging_config import setup_logging
 from app.container import container
 from app.api.route.chat import router as chat_router
+from app.api.route.conversation import router as conversation_router
 from app.api.route.document import router as document_router
 
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
@@ -19,6 +20,7 @@ setup_logging()
 container.wire(
     modules=[
         "app.api.route.chat",
+        "app.api.route.conversation",
         "app.api.route.document",
     ]
 )
@@ -47,6 +49,7 @@ app.add_middleware(
 )
 
 app.include_router(chat_router)
+app.include_router(conversation_router)
 app.include_router(document_router)
 
 if __name__ == "__main__":

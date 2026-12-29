@@ -110,7 +110,7 @@ checking is committed.
     reasoning, and a failed write fail the turn instead of ending it quietly. In a `run-app` copy with the
     stand-in model, one question and its answer leave one file in the temporary storage directory, and the
     real `backend/conversations` stays empty.
-- [ ] S2 backend: the stored conversations come back through new read endpoints
+- [x] S2 backend: the stored conversations come back through new read endpoints
   - Covers: AC1, AC2, AC3
   - After: S1
   - Size: about 7 files, mostly tests

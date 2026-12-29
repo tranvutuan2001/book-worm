@@ -18,3 +18,19 @@ class ConversationStore(Protocol):
         fail the turn instead of being lost silently.
         """
         ...
+
+    def list_all(self) -> list[Conversation]:
+        """Return every conversation in storage, in whatever order the store reads.
+
+        An empty storage yields an empty list, never None: a caller can ask for
+        "all" without checking whether anything was ever stored.
+        """
+        ...
+
+    def get(self, conversation_id: str) -> Conversation | None:
+        """Return the conversation stored under the given id, or None when there is none.
+
+        A missing id is not an error: the caller decides how to present "no such
+        conversation" once it knows the id was well formed.
+        """
+        ...

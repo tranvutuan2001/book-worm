@@ -97,3 +97,92 @@ def test_save_preserves_reasoning_and_citations(tmp_path: Path) -> None:
 
     assert loaded["message_list"][0]["reasoning"] == "I need to think about this."
     assert loaded["message_list"][0]["citations"][0]["text"] == "the answer is 42"
+
+
+def _stored(conversation_id: str, document_name: str | None, updated_at: int) -> Conversation:
+    """A conversation with one user message, written under the given id."""
+    return Conversation(
+        id=conversation_id,
+        document_name=document_name,
+        message_list=[Message(id="msg_1", role=Role.USER, content="What is this?", timestamp=updated_at)],
+        updated_at=updated_at,
+    )
+
+
+def test_list_all_returns_an_empty_list_when_no_conversations_are_stored(tmp_path: Path) -> None:
+    """An empty store yields an empty list, never null."""
+    store = FileConversationStore(storage_path=tmp_path)
+
+    assert store.list_all() == []
+
+
+def test_list_all_returns_every_stored_conversation(tmp_path: Path) -> None:
+    """The store hands back what it holds, in whatever order the files come."""
+    store = FileConversationStore(storage_path=tmp_path)
+    store.save(_stored("conv_b", None, 567))
+    store.save(_stored("conv_a", "sample.pdf", 123))
+
+    listed = store.list_all()
+
+    assert len(listed) == 2
+    assert sorted(conversation.id for conversation in listed) == ["conv_a", "conv_b"]
+    assert all(conversation.document_name in (None, "sample.pdf") for conversation in listed)
+
+
+def test_list_all_returns_conversations_without_available_document_info(tmp_path: Path) -> None:
+    """A conversation whose document is no longer available returns its message list without document information."""
+    store = FileConversationStore(storage_path=tmp_path)
+    saved = _stored("conv_simple", None, 456)
+    store.save(saved)
+
+    listed = store.list_all()
+
+    assert len(listed) == 1
+    assert listed[0].model_dump() == saved.model_dump()
+
+
+def test_list_all_preserves_reasoning_and_citations(tmp_path: Path) -> None:
+    """The stored reasoning and citations read back preserved for chat."""
+    store = FileConversationStore(storage_path=tmp_path)
+    conversation = Conversation(
+        id="conv_reasoning_read",
+        document_name=None,
+        message_list=[
+            Message(
+                id="msg_a",
+                role=Role.ASSISTANT,
+                content="The answer is 42.",
+                timestamp=1_700_000_000,
+                reasoning="I need to think about this.",
+                citations=[Citation(page=5, text="the answer is 42")],
+            ),
+        ],
+        updated_at=1_700_000_001,
+    )
+    store.save(conversation)
+
+    listed = store.list_all()
+
+    assert len(listed) == 1
+    restored = listed[0]
+    assert restored.message_list[0].reasoning == "I need to think about this."
+    assert restored.message_list[0].citations == [Citation(page=5, text="the answer is 42")]
+
+
+def test_get_returns_the_saved_conversation(tmp_path: Path) -> None:
+    """Read it back by id."""
+    store = FileConversationStore(storage_path=tmp_path)
+    saved = _stored("conv_delta", "sample.pdf", 123)
+    store.save(saved)
+
+    loaded = store.get("conv_delta")
+
+    assert loaded is not None
+    assert loaded.model_dump() == saved.model_dump()
+
+
+def test_get_returns_none_for_a_missing_conversation(tmp_path: Path) -> None:
+    """A missing conversation id reports none rather than raising."""
+    store = FileConversationStore(storage_path=tmp_path)
+
+    assert store.get("conv_missing") is None
