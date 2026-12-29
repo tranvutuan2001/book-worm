@@ -13,3 +13,4 @@ models
 pdf
 .pytest_cache
 local_test.py
+conversations

@@ -33,6 +33,9 @@ class AppSetting(BaseSettings):
     logs_storage_path: Path = Field(
         default_factory=lambda: Path(__file__).resolve().parents[2] / "logs"
     )
+    conversation_storage_path: Path = Field(
+        default_factory=lambda: Path(__file__).resolve().parents[2] / "conversations"
+    )
 
     # --- Document Processing ---
     document_chunk_size: int = 1000

@@ -37,3 +37,11 @@ class ModelLoadError(BookWormError):
 
 class SessionError(BookWormError):
     """Raised for session-related failures."""
+
+
+class ConversationStorageError(BookWormError):
+    """Raised when a conversation could not be written to storage.
+
+    A failed store fails the turn rather than losing the exchange silently, so
+    user data is never dropped without telling anyone.
+    """

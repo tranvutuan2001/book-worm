@@ -4,7 +4,11 @@ from app.domain.enum.thinking_level import ThinkingLevel
 
 class AskRequest(BaseModel):
     """Payload for the /ask endpoint."""
-    id: str = Field(description="Unique identifier for the conversation", example="conv_123")
+    id: str = Field(
+        description="Unique identifier for the conversation",
+        pattern=r"^[A-Za-z0-9_-]+$",
+        example="conv_123",
+    )
     message_list: list[Message] = Field(description="List of messages in the conversation")
     timestamp: int = Field(description="Unix timestamp when conversation was created", example=1674567890)
     document_name: str | None = Field(

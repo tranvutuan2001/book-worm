@@ -26,7 +26,8 @@ async def test_stream_chat_yields_thought_events_for_content_deltas() -> None:
     # Create ChatService with the mock
     from app.services.chat_service import ChatService
 
-    service = ChatService(mock_llm)
+    mock_conversation_service = MagicMock()
+    service = ChatService(mock_llm, mock_conversation_service)
 
     # Mock the document validation to skip file existence check
     service._validate_document = MagicMock()
@@ -72,7 +73,8 @@ async def test_stream_chat_handles_multitoken_responses() -> None:
     # Create ChatService with the mock
     from app.services.chat_service import ChatService
 
-    service = ChatService(mock_llm)
+    mock_conversation_service = MagicMock()
+    service = ChatService(mock_llm, mock_conversation_service)
 
     # Mock the document validation to skip file existence check
     service._validate_document = MagicMock()
@@ -118,7 +120,8 @@ async def test_stream_chat_yields_done_event() -> None:
     # Create ChatService with the mock
     from app.services.chat_service import ChatService
 
-    service = ChatService(mock_llm)
+    mock_conversation_service = MagicMock()
+    service = ChatService(mock_llm, mock_conversation_service)
 
     # Mock the document validation to skip file existence check
     service._validate_document = MagicMock()
@@ -166,7 +169,8 @@ async def test_stream_chat_handles_error() -> None:
     # Create ChatService with the mock
     from app.services.chat_service import ChatService
 
-    service = ChatService(mock_llm)
+    mock_conversation_service = MagicMock()
+    service = ChatService(mock_llm, mock_conversation_service)
 
     # Mock the document validation to skip file existence check
     service._validate_document = MagicMock()
@@ -216,7 +220,8 @@ def _build_service(mock_llm):
     """Build a ChatService wired to the given mock LLM with validation skipped."""
     from app.services.chat_service import ChatService
 
-    service = ChatService(mock_llm)
+    mock_conversation_service = MagicMock()
+    service = ChatService(mock_llm, mock_conversation_service)
     service._validate_document = MagicMock()
     return service
 

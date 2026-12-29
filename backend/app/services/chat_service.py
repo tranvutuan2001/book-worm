@@ -10,6 +10,7 @@ to HTTP responses by the API route layer.
 
 import logging
 import time
+import uuid
 from typing import AsyncGenerator
 
 from langfuse import observe
@@ -30,6 +31,8 @@ from app.domain.enum.tool_type import ToolType
 from app.services.tools.tool_factory import ToolFactory
 from app.services.tools.document_retrieval_tool import get_the_most_relevant_chunks
 from app.services.commands.ask_question_command import AskQuestionCommand
+from app.services.commands.store_conversation_command import StoreConversationCommand
+from app.services.conversation_service import ConversationService
 
 logger = logging.getLogger("app.service")
 
@@ -68,8 +71,29 @@ DOCUMENT_ASSISTANT_SYSTEM_PROMPT: str = (
 class ChatService:
     """Handles the document Q&A use case."""
 
-    def __init__(self, llm_service: LLMService) -> None:
+    def __init__(self, llm_service: LLMService, conversation_service: ConversationService) -> None:
         self._llm = llm_service
+        self._conversation_service = conversation_service
+
+    def _store_conversation(self, command: AskQuestionCommand, answer: str, citations: list[Citation]) -> None:
+        """Store the completed exchange: request messages plus the produced answer."""
+        assistant_message = Message(
+            id=str(uuid.uuid4()),
+            role=Role.ASSISTANT,
+            content=answer,
+            timestamp=command.timestamp,
+            citations=citations,
+        )
+
+        stored_messages = command.messages + [assistant_message]
+
+        store_command = StoreConversationCommand(
+            conversation_id=command.conversation_id,
+            document_name=command.document_name,
+            message_list=stored_messages,
+        )
+
+        self._conversation_service.store(store_command)
 
     # ------------------------------------------------------------------
     # Public API
@@ -121,6 +145,9 @@ class ChatService:
             # Extract citations from the verified answer
             user_query = command.messages[-1].content if command.messages else "No query"
             citations = await self._extract_citations(verified, tools, command.document_name, user_query)
+
+            # Store the completed exchange before returning
+            self._store_conversation(command, verified, citations)
 
             end_request_logging(response_summary=verified, success=True)
             return verified, citations
@@ -215,6 +242,9 @@ class ChatService:
 
             # Extract citations from the verified answer
             citations = await self._extract_citations(verified, tools, command.document_name, user_query)
+
+            # Store the completed exchange before emitting the done event
+            self._store_conversation(command, verified, citations)
 
             # Emit the done event with the final result. This is the last event the
             # stream emits, so mark the stream terminal before yielding it.

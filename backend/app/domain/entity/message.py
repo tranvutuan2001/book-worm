@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
 from app.domain.enum.role import Role
+from app.domain.value_object.citation import Citation
 
 
 class Message(BaseModel):
@@ -12,5 +13,12 @@ class Message(BaseModel):
         description=(
             "Reasoning text produced by the model before answering, kept separate "
             "from the answer so history renders correctly after a reload"
+        ),
+    )
+    citations: list[Citation] = Field(
+        default_factory=list,
+        description=(
+            "Passages from the document the message refers to, kept with the message "
+            "so the stored answer keeps what a request carries"
         ),
     )

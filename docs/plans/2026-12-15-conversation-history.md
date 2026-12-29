@@ -93,7 +93,7 @@ mock any dependency and skip without a running server, as at baseline. The front
 stories are checked in the browser with the `run-app` copy and the stand-in model, and nothing used for
 checking is committed.
 
-- [ ] S1 backend: every completed exchange is stored on disk before its turn ends
+- [x] S1 backend: every completed exchange is stored on disk before its turn ends
   - Covers: AC1, AC4
   - After: none
   - Size: about 10 files, mostly tests
