@@ -6,6 +6,7 @@ import ChatInput from '@/components/ChatInput';
 import ChatHeader from '@/components/ChatHeader';
 import DocumentUpload from '@/components/DocumentUpload';
 import DocumentList from '@/components/DocumentList';
+import ConversationList from '@/components/ConversationList';
 import PDFViewer from '@/components/PDFViewer';
 import ThinkingBlock from '@/components/ThinkingBlock';
 import { Conversation, Message, Citation, ThinkingLevel } from '@/lib/schemas';
@@ -241,6 +242,9 @@ export default function Home() {
               onDocumentSelect={handleDocumentSelect}
               selectedDocument={selectedDocument || undefined}
             />
+
+            {/* Stored conversations, most recent first */}
+            <ConversationList />
           </div>
         </div>
       </div>

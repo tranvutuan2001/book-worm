@@ -123,7 +123,7 @@ checking is committed.
     with the list sorted newest first, `[]` for an empty storage, 404 "Conversation not found" and 422 for a
     malformed id. API tests in `api_test/` cover the same and skip without a running server, as at baseline. A
     running backend returns a stored exchange from both endpoints; these routes need no model.
-- [ ] S3 frontend: the sidebar lists past conversations
+- [x] S3 frontend: the sidebar lists past conversations
   - Covers: AC2
   - After: S2
   - Size: about 4 files

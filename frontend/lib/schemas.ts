@@ -17,7 +17,8 @@ export const MessageSchema = z.object({
   citations: z.array(CitationSchema).optional(),
   // Reasoning text produced by the model before answering, kept as a separate
   // field so it can be rendered apart from the answer, live and in history.
-  reasoning: z.string().optional(),
+  // A stored turn without reasoning carries `null`, so both are accepted.
+  reasoning: z.string().nullable().optional(),
 });
 
 export const ConversationSchema = z.object({
@@ -26,6 +27,19 @@ export const ConversationSchema = z.object({
   timestamp: z.number(),
   document_name: z.string().nullable().optional(),
   thinking_level: ThinkingLevelSchema.optional(),
+});
+
+// One entry of the conversation list: the metadata a list needs to tell conversations
+// apart, without carrying every conversation's whole exchange.
+export const ConversationSummarySchema = z.object({
+  id: z.string(),
+  document_name: z.string().nullable(),
+  first_question: z.string(),
+  updated_at: z.number(),
+});
+
+export const ConversationsResponseSchema = z.object({
+  conversations: z.array(ConversationSummarySchema),
 });
 
 // Ask endpoint response
@@ -60,6 +74,8 @@ export const DocumentsResponseSchema = z.object({
 
 export type Message = z.infer<typeof MessageSchema>;
 export type Conversation = z.infer<typeof ConversationSchema>;
+export type ConversationSummary = z.infer<typeof ConversationSummarySchema>;
+export type ConversationsResponse = z.infer<typeof ConversationsResponseSchema>;
 export type AskResponse = z.infer<typeof AskResponseSchema>;
 export type Citation = z.infer<typeof CitationSchema>;
 export type DocumentStatus = z.infer<typeof DocumentStatusSchema>;

@@ -2,6 +2,8 @@ import {
   Conversation,
   AskResponse,
   AskResponseSchema,
+  ConversationsResponse,
+  ConversationsResponseSchema,
   DocumentsResponse,
   DocumentsResponseSchema,
   UploadResponse,
@@ -73,6 +75,23 @@ export async function listDocuments(): Promise<DocumentsResponse> {
 
   const data = await response.json();
   return DocumentsResponseSchema.parse(data);
+}
+
+/** The stored conversations, most recent first. An empty store returns an empty list. */
+export async function listConversations(): Promise<ConversationsResponse> {
+  const response = await fetch(`${API_BASE_URL}/conversations`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to list conversations: ${response.statusText}`);
+  }
+
+  const data = await response.json();
+  return ConversationsResponseSchema.parse(data);
 }
 
 interface StreamingMessageCallbacks {
